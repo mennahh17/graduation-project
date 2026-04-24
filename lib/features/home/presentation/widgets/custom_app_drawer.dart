@@ -1,0 +1,236 @@
+import 'package:flutter/material.dart';
+import 'package:grad_project/features/account/presentation/screens/account_screen.dart';
+import 'package:grad_project/features/auth/presentation/screens/sign_in_screen.dart';
+import 'package:grad_project/features/home/presentation/screens/home_screen.dart';
+import 'package:grad_project/features/search/presentation/screens/search_screen.dart';
+
+class CustomAppDrawer extends StatelessWidget {
+  final String userName;
+  final String currentRoute;
+
+  const CustomAppDrawer({
+    super.key,
+    required this.userName,
+    required this.currentRoute,
+  });
+
+  void _goToPage(BuildContext context, String route) {
+    Navigator.pop(context);
+
+    if (route == currentRoute) return;
+
+    if (route == 'home') {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => HomeScreen(userName: userName),
+        ),
+      );
+    } else if (route == 'search') {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => SearchScreen(userName: userName),
+        ),
+      );
+    } else if (route == 'account') {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => AccountScreen(userName: userName),
+        ),
+      );
+    }
+  }
+
+  void _showLogoutDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: const Color(0xFFF5EEDB),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'Logout',
+            style: TextStyle(
+              color: Color(0xFF88A63C),
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: const Text(
+            'Are you sure you want to log out?',
+            style: TextStyle(
+              color: Color(0xFF6F8F2C),
+              fontSize: 16,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
+              child: const Text(
+                'No',
+                style: TextStyle(
+                  color: Color(0xFF88A63C),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const SignInScreen(),
+                  ),
+                  (route) => false,
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF97B647),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('Yes'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Drawer(
+      width: MediaQuery.of(context).size.width * 0.72,
+      backgroundColor: const Color(0xFF97B647),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Column(
+            children: [
+              Align(
+                alignment: Alignment.topLeft,
+                child: IconButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                  },
+                  icon: const Icon(
+                    Icons.close,
+                    color: Colors.white,
+                    size: 30,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              DrawerMenuButton(
+                text: 'Home',
+                onTap: () => _goToPage(context, 'home'),
+              ),
+              const SizedBox(height: 18),
+              DrawerMenuButton(
+                text: 'Search',
+                onTap: () => _goToPage(context, 'search'),
+              ),
+              const SizedBox(height: 18),
+              DrawerMenuButton(
+                text: 'Account',
+                onTap: () => _goToPage(context, 'account'),
+              ),
+              const SizedBox(height: 18),
+              DrawerMenuButton(
+                text: 'About',
+                onTap: () {},
+              ),
+              const SizedBox(height: 18),
+              DrawerMenuButton(
+                text: 'Contact us',
+                onTap: () {},
+              ),
+              const SizedBox(height: 18),
+              DrawerMenuButton(
+                text: 'Edit Profile',
+                onTap: () {},
+              ),
+              const SizedBox(height: 18),
+              DrawerMenuButton(
+                text: 'Chat',
+                onTap: () {},
+              ),
+              const Spacer(),
+              SizedBox(
+                width: 170,
+                height: 44,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    _showLogoutDialog(context);
+                  },
+                  icon: const Icon(Icons.logout, size: 18),
+                  label: const Text(
+                    'Logout',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFF5EEDB),
+                    foregroundColor: const Color(0xFF88A63C),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class DrawerMenuButton extends StatelessWidget {
+  final String text;
+  final VoidCallback onTap;
+
+  const DrawerMenuButton({
+    super.key,
+    required this.text,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 170,
+      height: 42,
+      child: ElevatedButton(
+        onPressed: onTap,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFFF5EEDB),
+          foregroundColor: const Color(0xFF88A63C),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
