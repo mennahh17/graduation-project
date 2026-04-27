@@ -1,22 +1,61 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:grad_project/features/home/data/models/community_post_model.dart';
-import 'package:grad_project/features/home/presentation/screens/add_plant_screen.dart';
+import 'package:grad_project/features/home/presentation/screens/add_plant_profile_screen.dart';
 import 'package:grad_project/features/home/presentation/screens/add_post_screen.dart';
+import 'package:grad_project/features/home/presentation/screens/diagnosis_history_screen.dart';
 import 'package:grad_project/features/home/presentation/screens/my_plants_screen.dart';
 import 'package:grad_project/features/home/presentation/widgets/custom_app_drawer.dart';
 import 'package:grad_project/features/home/presentation/widgets/recent_diagnoses_section.dart';
+import 'package:grad_project/features/home/presentation/widgets/smart_suggestions_section.dart';
+import 'package:grad_project/features/notifications/presentation/screens/notifications_screen.dart';
+import 'package:grad_project/features/weather/presentation/screens/weather_details_screen.dart';
+import 'package:grad_project/features/weather/presentation/widgets/weather_card.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   final String userName;
 
   const HomeScreen({super.key, required this.userName});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  String displayName = '';
+
+  @override
+  void initState() {
+    super.initState();
+    displayName = widget.userName;
+    _loadProfileData();
+  }
+
+  Future<void> _loadProfileData() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    final savedFullName = prefs.getString('profile_full_name');
+    final savedUsername = prefs.getString('profile_username');
+
+    if (!mounted) return;
+
+    setState(() {
+      if (savedUsername != null && savedUsername.trim().isNotEmpty) {
+        displayName = savedUsername.trim();
+      } else if (savedFullName != null && savedFullName.trim().isNotEmpty) {
+        displayName = savedFullName.trim();
+      } else {
+        displayName = widget.userName;
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF5EEDB),
       drawer: CustomAppDrawer(
-        userName: userName,
+        userName: displayName,
         currentRoute: 'home',
       ),
       body: SafeArea(
@@ -27,8 +66,9 @@ class HomeScreen extends StatelessWidget {
             children: [
               const TopBar(),
               const SizedBox(height: 16),
+
               WelcomeCard(
-                userName: userName,
+                userName: displayName,
                 onMyPlantsTap: () {
                   Navigator.push(
                     context,
@@ -41,14 +81,48 @@ class HomeScreen extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => const AddPlantScreen(),
+                      builder: (context) => const AddPlantProfileScreen(),
                     ),
                   );
                 },
               ),
+
+              const SizedBox(height: 18),
+              const WeatherCard(),
+
+              const SizedBox(height: 26),
+              SmartSuggestionsSection(
+                onWeatherTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const WeatherDetailsScreen(),
+                    ),
+                  );
+                },
+                onPlantHealthTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => DiagnosisHistoryScreen(),
+                    ),
+                  );
+                },
+                onCareReminderTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const MyPlantsScreen(),
+                    ),
+                  );
+                },
+              ),
+
               const SizedBox(height: 26),
               const RecentDiagnosesSection(),
+
               const SizedBox(height: 28),
+
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -66,7 +140,7 @@ class HomeScreen extends StatelessWidget {
                         context,
                         MaterialPageRoute(
                           builder: (context) => AddPostScreen(
-                            userName: userName,
+                            userName: displayName,
                           ),
                         ),
                       );
@@ -87,7 +161,9 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ],
               ),
+
               const SizedBox(height: 16),
+
               ValueListenableBuilder<List<CommunityPost>>(
                 valueListenable: CommunityPostsStore.postsNotifier,
                 builder: (context, posts, _) {
@@ -144,6 +220,7 @@ class HomeScreen extends StatelessWidget {
                   );
                 },
               ),
+
               const SizedBox(height: 20),
             ],
           ),
@@ -177,10 +254,24 @@ class TopBar extends StatelessWidget {
             ),
           ),
         ),
-        const Icon(
-          Icons.notifications_none_outlined,
-          size: 30,
-          color: Color(0xFF88A63C),
+        InkWell(
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const NotificationsScreen(),
+              ),
+            );
+          },
+          borderRadius: BorderRadius.circular(12),
+          child: const Padding(
+            padding: EdgeInsets.all(4),
+            child: Icon(
+              Icons.notifications_none_outlined,
+              size: 30,
+              color: Color(0xFF88A63C),
+            ),
+          ),
         ),
       ],
     );

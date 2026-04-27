@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:grad_project/features/account/presentation/screens/followers_screen.dart';
 import 'package:grad_project/features/account/presentation/screens/friends_screen.dart';
 import 'package:grad_project/features/home/presentation/widgets/custom_app_drawer.dart';
+import 'package:grad_project/features/notifications/presentation/screens/notifications_screen.dart';
 
 enum AccountTab { posts, plants }
 
@@ -26,13 +28,44 @@ class _AccountScreenState extends State<AccountScreen> {
   int followersCount = 0;
   int friendsCount = 0;
 
-  final List<PlantItem> plants = [
-    PlantItem(name: 'Aloe vera', note: '', imagePath: null),
-    PlantItem(name: 'Strawberry', note: '', imagePath: null),
-    PlantItem(name: 'Tomato', note: '', imagePath: null),
-  ];
+  String displayName = '';
+  String? profileImagePath;
 
+  final List<PlantItem> plants = [];
   final List<UserPost> posts = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfileData();
+  }
+
+  Future<void> _loadProfileData() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    setState(() {
+      final savedFullName = prefs.getString('profile_full_name');
+      final savedUsername = prefs.getString('profile_username');
+
+      displayName =
+          (savedUsername != null && savedUsername.trim().isNotEmpty)
+              ? savedUsername.trim()
+              : (savedFullName != null && savedFullName.trim().isNotEmpty)
+                  ? savedFullName.trim()
+                  : widget.userName;
+
+      profileImagePath = prefs.getString('profile_image_path');
+    });
+  }
+
+  void _openNotifications() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const NotificationsScreen(),
+      ),
+    );
+  }
 
   void _switchTab(AccountTab tab) {
     setState(() {
@@ -44,7 +77,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final UserPost? newPost = await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => AddPostScreen(userName: widget.userName),
+        builder: (context) => AddPostScreen(userName: displayName),
       ),
     );
 
@@ -240,7 +273,7 @@ class _AccountScreenState extends State<AccountScreen> {
               },
             ),
             IconButton(
-              onPressed: () {},
+              onPressed: _openNotifications,
               icon: const Icon(
                 Icons.notifications_none,
                 color: Colors.white,
@@ -251,7 +284,7 @@ class _AccountScreenState extends State<AccountScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          '@${widget.userName}',
+          '@$displayName',
           style: const TextStyle(
             color: Colors.white,
             fontSize: 28,
@@ -262,14 +295,20 @@ class _AccountScreenState extends State<AccountScreen> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            const CircleAvatar(
+            CircleAvatar(
               radius: 34,
-              backgroundColor: Color(0xFFF5EEDB),
-              child: Icon(
-                Icons.person,
-                size: 36,
-                color: Color(0xFF97B647),
-              ),
+              backgroundColor: const Color(0xFFF5EEDB),
+              backgroundImage: profileImagePath != null &&
+                      profileImagePath!.trim().isNotEmpty
+                  ? FileImage(File(profileImagePath!))
+                  : null,
+              child: profileImagePath == null || profileImagePath!.trim().isEmpty
+                  ? const Icon(
+                      Icons.person,
+                      size: 36,
+                      color: Color(0xFF97B647),
+                    )
+                  : null,
             ),
             const SizedBox(width: 22),
             Expanded(
@@ -457,74 +496,113 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        GridView.builder(
-          itemCount: plants.length,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 18,
-            mainAxisSpacing: 18,
-            childAspectRatio: 0.95,
-          ),
-          itemBuilder: (context, index) {
-            final plant = plants[index];
-
-            return Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFF8FAE42),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white70),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black12,
-                    blurRadius: 8,
-                    offset: Offset(0, 5),
+        if (plants.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
+            decoration: BoxDecoration(
+              color: const Color(0xFF8FAE42),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white70),
+            ),
+            child: const Column(
+              children: [
+                Icon(
+                  Icons.local_florist_outlined,
+                  size: 60,
+                  color: Colors.white,
+                ),
+                SizedBox(height: 14),
+                Text(
+                  'No plants yet',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
                   ),
-                ],
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  plant.imagePath != null
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.file(
-                            File(plant.imagePath!),
+                ),
+                SizedBox(height: 10),
+                Text(
+                  'Press + to add your first plant.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 15,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          GridView.builder(
+            itemCount: plants.length,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 18,
+              mainAxisSpacing: 18,
+              childAspectRatio: 0.95,
+            ),
+            itemBuilder: (context, index) {
+              final plant = plants[index];
+
+              return Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF8FAE42),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white70),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black12,
+                      blurRadius: 8,
+                      offset: Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    plant.imagePath != null
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.file(
+                              File(plant.imagePath!),
+                              height: 70,
+                              width: 70,
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        : Container(
                             height: 70,
                             width: 70,
-                            fit: BoxFit.cover,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF5EEDB),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.local_florist,
+                              size: 34,
+                              color: Color(0xFF97B647),
+                            ),
                           ),
-                        )
-                      : Container(
-                          height: 70,
-                          width: 70,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF5EEDB),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.local_florist,
-                            size: 34,
-                            color: Color(0xFF97B647),
-                          ),
-                        ),
-                  const SizedBox(height: 12),
-                  Text(
-                    plant.name,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
+                    const SizedBox(height: 12),
+                    Text(
+                      plant.name,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
+                  ],
+                ),
+              );
+            },
+          ),
       ],
     );
   }
@@ -534,7 +612,7 @@ class _AccountScreenState extends State<AccountScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF97B647),
       drawer: CustomAppDrawer(
-        userName: widget.userName,
+        userName: displayName.isEmpty ? widget.userName : displayName,
         currentRoute: 'account',
       ),
       body: SafeArea(
@@ -578,6 +656,15 @@ class _AddPostScreenState extends State<AddPostScreen> {
   void dispose() {
     noteController.dispose();
     super.dispose();
+  }
+
+  void _openNotifications() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const NotificationsScreen(),
+      ),
+    );
   }
 
   Future<void> _pickImage() async {
@@ -639,7 +726,7 @@ class _AddPostScreenState extends State<AddPostScreen> {
                     ),
                   ),
                   IconButton(
-                    onPressed: () {},
+                    onPressed: _openNotifications,
                     icon: const Icon(
                       Icons.notifications_none,
                       color: Color(0xFF97B647),
@@ -790,6 +877,15 @@ class _AddPlantNoteScreenState extends State<AddPlantNoteScreen> {
     super.dispose();
   }
 
+  void _openNotifications() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const NotificationsScreen(),
+      ),
+    );
+  }
+
   Future<void> _pickImage() async {
     final XFile? pickedFile = await picker.pickImage(
       source: ImageSource.gallery,
@@ -856,7 +952,7 @@ class _AddPlantNoteScreenState extends State<AddPlantNoteScreen> {
                     ),
                   ),
                   IconButton(
-                    onPressed: () {},
+                    onPressed: _openNotifications,
                     icon: const Icon(
                       Icons.notifications_none,
                       color: Color(0xFF97B647),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:grad_project/features/home/presentation/widgets/custom_app_drawer.dart';
+import 'package:grad_project/features/notifications/presentation/screens/notifications_screen.dart';
 
 class SearchScreen extends StatefulWidget {
   final String userName;
@@ -20,6 +21,15 @@ class _SearchScreenState extends State<SearchScreen> {
     _PlantItem(name: 'Tomato', imagePath: 'tomato.jpg'),
     _PlantItem(name: 'Pepper', imagePath: 'pepper.webp'),
   ];
+
+  void _openNotifications() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const NotificationsScreen(),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,8 +62,10 @@ class _SearchScreenState extends State<SearchScreen> {
                       );
                     },
                   ),
+
+                  /// ✅ هنا التعديل
                   IconButton(
-                    onPressed: () {},
+                    onPressed: _openNotifications,
                     icon: const Icon(
                       Icons.notifications_none,
                       color: Color(0xFF97B647),

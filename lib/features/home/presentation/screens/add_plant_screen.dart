@@ -5,7 +5,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:grad_project/features/home/presentation/screens/diagnosis_result_screen.dart';
 
 class AddPlantScreen extends StatefulWidget {
-  const AddPlantScreen({super.key});
+  final String? plantId;
+  final String? initialPlantName;
+
+  const AddPlantScreen({
+    super.key,
+    this.plantId,
+    this.initialPlantName,
+  });
 
   @override
   State<AddPlantScreen> createState() => _AddPlantScreenState();
@@ -15,10 +22,18 @@ class _AddPlantScreenState extends State<AddPlantScreen> {
   final ImagePicker _picker = ImagePicker();
 
   File? _selectedImage;
-  final TextEditingController _plantNameController = TextEditingController();
+  late final TextEditingController _plantNameController;
   final TextEditingController _noteController = TextEditingController();
 
   bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _plantNameController = TextEditingController(
+      text: widget.initialPlantName ?? '',
+    );
+  }
 
   Future<void> _pickFromCamera() async {
     try {
@@ -152,6 +167,7 @@ class _AddPlantScreenState extends State<AddPlantScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => DiagnosisResultScreen(
+          plantId: widget.plantId,
           imagePath: _selectedImage!.path,
           plantName: plantName,
           diseaseName: 'Leaf Spot',
@@ -180,6 +196,8 @@ class _AddPlantScreenState extends State<AddPlantScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool linkedToPlant = widget.plantId != null;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF5EEDB),
       appBar: AppBar(
@@ -187,9 +205,9 @@ class _AddPlantScreenState extends State<AddPlantScreen> {
         elevation: 0,
         centerTitle: true,
         iconTheme: const IconThemeData(color: Color(0xFF6F8F2C)),
-        title: const Text(
-          'Add Plant',
-          style: TextStyle(
+        title: Text(
+          linkedToPlant ? 'Diagnose Plant' : 'Add Plant',
+          style: const TextStyle(
             color: Color(0xFF6F8F2C),
             fontWeight: FontWeight.bold,
           ),
@@ -274,6 +292,7 @@ class _AddPlantScreenState extends State<AddPlantScreen> {
               const SizedBox(height: 12),
               TextField(
                 controller: _plantNameController,
+                readOnly: linkedToPlant,
                 decoration: InputDecoration(
                   hintText: 'Enter plant name',
                   filled: true,

@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:grad_project/features/account/presentation/screens/account_screen.dart';
 import 'package:grad_project/features/auth/presentation/screens/sign_in_screen.dart';
+import 'package:grad_project/features/community/presentation/screens/chat_list_screen.dart';
+import 'package:grad_project/features/community/presentation/screens/exchange_list_screen.dart';
 import 'package:grad_project/features/home/presentation/screens/home_screen.dart';
 import 'package:grad_project/features/search/presentation/screens/search_screen.dart';
+import 'package:grad_project/features/more/presentation/screens/edit_profile_screen.dart';
+import 'package:grad_project/features/more/presentation/screens/about_screen.dart';
+import 'package:grad_project/features/more/presentation/screens/contact_us_screen.dart';
 
 class CustomAppDrawer extends StatelessWidget {
   final String userName;
@@ -40,7 +45,51 @@ class CustomAppDrawer extends StatelessWidget {
           builder: (context) => AccountScreen(userName: userName),
         ),
       );
+    } else if (route == 'exchange') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const ExchangeListScreen(),
+        ),
+      );
+    } else if (route == 'chats') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const ChatListScreen(),
+        ),
+      );
     }
+  }
+
+  void _openAbout(BuildContext context) {
+    Navigator.pop(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const AboutScreen(),
+      ),
+    );
+  }
+
+  void _openContactUs(BuildContext context) {
+    Navigator.pop(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const ContactUsScreen(),
+      ),
+    );
+  }
+
+  void _openEditProfile(BuildContext context) {
+    Navigator.pop(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const EditProfileScreen(),
+      ),
+    );
   }
 
   void _showLogoutDialog(BuildContext context) {
@@ -129,41 +178,56 @@ class CustomAppDrawer extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 10),
+
               DrawerMenuButton(
                 text: 'Home',
                 onTap: () => _goToPage(context, 'home'),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
+
               DrawerMenuButton(
                 text: 'Search',
                 onTap: () => _goToPage(context, 'search'),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
+
               DrawerMenuButton(
                 text: 'Account',
                 onTap: () => _goToPage(context, 'account'),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
+
+              DrawerMenuButton(
+                text: 'Exchange',
+                onTap: () => _goToPage(context, 'exchange'),
+              ),
+              const SizedBox(height: 14),
+
+              DrawerMenuButton(
+                text: 'Chats',
+                onTap: () => _goToPage(context, 'chats'),
+              ),
+              const SizedBox(height: 14),
+
               DrawerMenuButton(
                 text: 'About',
-                onTap: () {},
+                onTap: () => _openAbout(context),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
+
               DrawerMenuButton(
                 text: 'Contact us',
-                onTap: () {},
+                onTap: () => _openContactUs(context),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
+
               DrawerMenuButton(
                 text: 'Edit Profile',
-                onTap: () {},
+                onTap: () => _openEditProfile(context),
               ),
-              const SizedBox(height: 18),
-              DrawerMenuButton(
-                text: 'Chat',
-                onTap: () {},
-              ),
+
               const Spacer(),
+
               SizedBox(
                 width: 170,
                 height: 44,
@@ -189,6 +253,7 @@ class CustomAppDrawer extends StatelessWidget {
                   ),
                 ),
               ),
+
               const SizedBox(height: 16),
             ],
           ),
