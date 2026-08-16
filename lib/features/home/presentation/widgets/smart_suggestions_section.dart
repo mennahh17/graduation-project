@@ -38,7 +38,7 @@ class SmartSuggestionsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Today’s Plant Tips',
           style: TextStyle(
             fontSize: 22,
@@ -46,7 +46,7 @@ class SmartSuggestionsSection extends StatelessWidget {
             color: Color(0xFF88A63C),
           ),
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: 14),
         Column(
           children: suggestions.map((item) {
             return InkWell(
@@ -72,23 +72,23 @@ class SmartSuggestionsSection extends StatelessWidget {
                       color: const Color(0xFF6F8F2C),
                       size: 30,
                     ),
-                    const SizedBox(width: 14),
+                    SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             item.title,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
                               color: Color(0xFF6F8F2C),
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          SizedBox(height: 6),
                           Text(
                             item.message,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               height: 1.4,
                               color: Color(0xFF6F8F2C),
@@ -97,7 +97,7 @@ class SmartSuggestionsSection extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const Icon(
+                    Icon(
                       Icons.arrow_forward_ios,
                       size: 16,
                       color: Color(0xFF6F8F2C),

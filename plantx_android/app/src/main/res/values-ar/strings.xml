@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">بلانت إكس</string>
+    <string name="scan_tab">فحص</string>
+    <string name="home_tab">الرئيسية</string>
+    <string name="history_tab">السجل</string>
+    <string name="search_tab">بحث</string>
+    <string name="profile_tab">حسابي</string>
+</resources>

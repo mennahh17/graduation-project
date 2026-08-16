@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:grad_project/features/community/data/models/exchange_item_model.dart';
+import 'package:grad_project/core/theme/app_theme.dart';
+import 'package:grad_project/core/widgets/app_notify.dart';
+import 'package:grad_project/features/community/data/services/exchange_item_service.dart';
 
 class AddExchangeItemScreen extends StatefulWidget {
   const AddExchangeItemScreen({super.key});
@@ -12,246 +14,268 @@ class AddExchangeItemScreen extends StatefulWidget {
 
 class _AddExchangeItemScreenState extends State<AddExchangeItemScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  final _descCtrl = TextEditingController();
+  final _service = ExchangeItemService();
+  final _picker = ImagePicker();
 
-  final TextEditingController itemNameController = TextEditingController();
-  final TextEditingController descriptionController = TextEditingController();
+  String _category = 'Seeds';
+  String _condition = 'Available';
+  File? _image;
+  bool _isSaving = false;
 
-  String selectedCategory = 'Seeds';
-  String selectedCondition = 'Available';
-
-  File? selectedImage;
-
-  final ImagePicker _picker = ImagePicker();
+  @override
+  void dispose() { _nameCtrl.dispose(); _descCtrl.dispose(); super.dispose(); }
 
   Future<void> _pickImage(ImageSource source) async {
-    final pickedFile = await _picker.pickImage(source: source);
-
-    if (pickedFile != null) {
-      setState(() {
-        selectedImage = File(pickedFile.path);
-      });
-    }
+    final f = await _picker.pickImage(source: source, imageQuality: 80);
+    if (f != null && mounted) setState(() => _image = File(f.path));
   }
 
-  void _showImagePicker() {
+  void _showPicker() {
     showModalBottomSheet(
-      context: context,
-      builder: (_) {
-        return SafeArea(
-          child: Wrap(
+      context: context, backgroundColor: Theme.of(context).cardColor,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              ListTile(
-                leading: const Icon(Icons.camera_alt),
-                title: const Text('Camera'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _pickImage(ImageSource.camera);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.photo),
-                title: const Text('Gallery'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _pickImage(ImageSource.gallery);
-                },
-              ),
+              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(10))),
+              SizedBox(height: 14),
+              Text('Add Photo', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.appTextDark)),
+              SizedBox(height: 14),
+              Row(children: [
+                Expanded(child: _PickBtn(icon: Icons.camera_alt_rounded, label: 'Camera',
+                    onTap: () { Navigator.pop(context); _pickImage(ImageSource.camera); })),
+                SizedBox(width: 12),
+                Expanded(child: _PickBtn(icon: Icons.photo_library_rounded, label: 'Gallery',
+                    onTap: () { Navigator.pop(context); _pickImage(ImageSource.gallery); })),
+              ]),
             ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
-  void _saveItem() {
-    if (_formKey.currentState!.validate()) {
-      final newItem = ExchangeItemModel(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        itemName: itemNameController.text.trim(),
-        category: selectedCategory,
-        description: descriptionController.text.trim(),
-        condition: selectedCondition,
-        ownerName: 'You',
-        datePosted: DateTime.now(),
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isSaving = true);
+    try {
+      await _service.addExchangeItem(
+        itemName: _nameCtrl.text.trim(),
+        category: _category,
+        description: _descCtrl.text.trim(),
+        condition: _condition,
+        imageFile: _image,
       );
-
-      Navigator.pop(context, newItem);
+      if (mounted) {
+        AppNotify.success(context, 'Item posted to the exchange market! 🌱', title: 'Posted!');
+        await Future.delayed(const Duration(milliseconds: 700));
+        if (mounted) Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) AppNotify.error(context, 'Failed to post item', title: 'Error');
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
-  }
-
-  @override
-  void dispose() {
-    itemNameController.dispose();
-    descriptionController.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5EEDB),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF97B647),
-        elevation: 0,
-        title: const Text(
-          'Add Exchange Item',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(18),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              /// 🔥 IMAGE PICKER
-              GestureDetector(
-                onTap: _showImagePicker,
-                child: Container(
-                  height: 150,
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: selectedImage == null
-                      ? const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.add_a_photo,
-                                size: 40, color: Color(0xFF88A63C)),
-                            SizedBox(height: 8),
-                            Text(
-                              'Add item photo',
-                              style: TextStyle(
-                                color: Color(0xFF6F8F2C),
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        )
-                      : ClipRRect(
-                          borderRadius: BorderRadius.circular(18),
-                          child: Image.file(
-                            selectedImage!,
-                            fit: BoxFit.cover,
-                            width: double.infinity,
-                          ),
-                        ),
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              _buildTextField(
-                controller: itemNameController,
-                label: 'Item name',
-                icon: Icons.eco,
-              ),
-
-              const SizedBox(height: 16),
-
-              DropdownButtonFormField<String>(
-                value: selectedCategory,
-                decoration: _inputDecoration('Category', Icons.category),
-                items: const [
-                  DropdownMenuItem(value: 'Seeds', child: Text('Seeds')),
-                  DropdownMenuItem(value: 'Tools', child: Text('Tools')),
-                  DropdownMenuItem(value: 'Plant', child: Text('Plant')),
-                ],
-                onChanged: (value) {
-                  setState(() {
-                    selectedCategory = value!;
-                  });
-                },
-              ),
-
-              const SizedBox(height: 16),
-
-              DropdownButtonFormField<String>(
-                value: selectedCondition,
-                decoration: _inputDecoration('Status', Icons.info_outline),
-                items: const [
-                  DropdownMenuItem(value: 'Available', child: Text('Available')),
-                  DropdownMenuItem(value: 'Reserved', child: Text('Reserved')),
-                ],
-                onChanged: (value) {
-                  setState(() {
-                    selectedCondition = value!;
-                  });
-                },
-              ),
-
-              const SizedBox(height: 16),
-
-              TextFormField(
-                controller: descriptionController,
-                maxLines: 4,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter description';
-                  }
-                  return null;
-                },
-                decoration:
-                    _inputDecoration('Description', Icons.description),
-              ),
-
-              const SizedBox(height: 28),
-
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: _saveItem,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF97B647),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                  ),
-                  child: const Text(
-                    'Post Item',
-                    style: TextStyle(
-                        fontSize: 17, fontWeight: FontWeight.bold),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).viewPadding.top + 14, 20, 22),
+            decoration: const BoxDecoration(
+              gradient: kMainGradient,
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+            ),
+            child: Row(
+              children: [
+                GestureDetector(
+                  onTap: () => Navigator.pop(context),
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(10)),
+                    child: Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 18),
                   ),
                 ),
-              ),
-            ],
+                SizedBox(width: 14),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Add Exchange Item', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                    Text('Share with the community', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Image picker
+                    GestureDetector(
+                      onTap: _showPicker,
+                      child: Container(
+                        height: 180,
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: _image == null ? kLightGreen : null,
+                          borderRadius: BorderRadius.circular(18),
+                          border: _image == null ? Border.all(color: kMedGreen, width: 1.5) : null,
+                          boxShadow: _image != null ? [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 10)] : null,
+                        ),
+                        child: _image == null
+                            ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                Container(padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(color: kMedGreen.withValues(alpha: 0.2), shape: BoxShape.circle),
+                                    child: Icon(Icons.add_photo_alternate_outlined, size: 36, color: kDarkGreen)),
+                                SizedBox(height: 10),
+                                Text('Tap to add photo', style: TextStyle(color: kDarkGreen, fontWeight: FontWeight.w600)),
+                                Text('Optional', style: TextStyle(color: context.appTextGrey, fontSize: 12)),
+                              ])
+                            : ClipRRect(
+                                borderRadius: BorderRadius.circular(18),
+                                child: Stack(fit: StackFit.expand, children: [
+                                  Image.file(_image!, fit: BoxFit.cover),
+                                  Positioned(top: 8, right: 8,
+                                      child: GestureDetector(
+                                        onTap: () => setState(() => _image = null),
+                                        child: Container(padding: const EdgeInsets.all(4),
+                                            decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                                            child: Icon(Icons.close_rounded, color: Colors.white, size: 16)),
+                                      )),
+                                ]),
+                              ),
+                      ),
+                    ),
+                    SizedBox(height: 20),
+
+                    _label('Item Name'),
+                    SizedBox(height: 8),
+                    TextFormField(
+                      controller: _nameCtrl,
+                      style: TextStyle(fontSize: 14, color: context.appTextDark),
+                      decoration: kInputDecoration('e.g. Tomato Seeds', icon: Icons.eco_outlined),
+                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter item name' : null,
+                    ),
+                    SizedBox(height: 16),
+
+                    _label('Category'),
+                    SizedBox(height: 8),
+                    _DropdownField(
+                      value: _category,
+                      items: const ['Seeds', 'Tools', 'Plant'],
+                      onChanged: (v) => setState(() => _category = v!),
+                      icon: Icons.category_outlined,
+                    ),
+                    SizedBox(height: 16),
+
+                    _label('Status'),
+                    SizedBox(height: 8),
+                    _DropdownField(
+                      value: _condition,
+                      items: const ['Available', 'Reserved'],
+                      onChanged: (v) => setState(() => _condition = v!),
+                      icon: Icons.info_outline_rounded,
+                    ),
+                    SizedBox(height: 16),
+
+                    _label('Description'),
+                    SizedBox(height: 8),
+                    TextFormField(
+                      controller: _descCtrl,
+                      maxLines: 4,
+                      style: TextStyle(fontSize: 14, color: context.appTextDark),
+                      decoration: kInputDecoration('Describe your item...', icon: Icons.description_outlined),
+                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter description' : null,
+                    ),
+                    SizedBox(height: 28),
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 54,
+                      child: ElevatedButton(
+                        onPressed: _isSaving ? null : _save,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: kDarkGreen, foregroundColor: Colors.white, elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                        ),
+                        child: _isSaving
+                            ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                            : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                Icon(Icons.swap_horiz_rounded, size: 20),
+                                SizedBox(width: 8),
+                                Text('Post Item', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                              ]),
+                      ),
+                    ),
+                    SizedBox(height: 20),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildTextField({
-    required TextEditingController controller,
-    required String label,
-    required IconData icon,
-  }) {
-    return TextFormField(
-      controller: controller,
-      validator: (value) {
-        if (value == null || value.trim().isEmpty) {
-          return 'Please enter $label';
-        }
-        return null;
-      },
-      decoration: _inputDecoration(label, icon),
+  Widget _label(String text) => Text(text, style: TextStyle(fontWeight: FontWeight.w700, color: context.appTextDark, fontSize: 14));
+}
+
+class _DropdownField extends StatelessWidget {
+  final String value;
+  final List<String> items;
+  final ValueChanged<String?> onChanged;
+  final IconData icon;
+  const _DropdownField({required this.value, required this.items, required this.onChanged, required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    return DropdownButtonFormField<String>(
+      value: value,
+      onChanged: onChanged,
+      decoration: InputDecoration(
+        prefixIcon: Icon(icon, color: context.appTextGrey, size: 20),
+        filled: true, fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kLightGreen, width: 1.2)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kMedGreen, width: 1.5)),
+      ),
+      items: items.map((e) => DropdownMenuItem(value: e, child: Text(e, style: TextStyle(color: context.appTextDark, fontSize: 14)))).toList(),
     );
   }
+}
 
-  InputDecoration _inputDecoration(String label, IconData icon) {
-    return InputDecoration(
-      labelText: label,
-      prefixIcon: Icon(icon, color: const Color(0xFF88A63C)),
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: BorderSide.none,
+class _PickBtn extends StatelessWidget {
+  final IconData icon; final String label; final VoidCallback onTap;
+  const _PickBtn({required this.icon, required this.label, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(color: kLightGreen, borderRadius: BorderRadius.circular(14)),
+        child: Column(children: [
+          Icon(icon, color: kDarkGreen, size: 26),
+          SizedBox(height: 6),
+          Text(label, style: TextStyle(color: kDarkGreen, fontWeight: FontWeight.w600)),
+        ]),
       ),
     );
   }

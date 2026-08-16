@@ -1,290 +1,165 @@
 import 'package:flutter/material.dart';
+import 'package:grad_project/core/theme/app_theme.dart';
+import 'package:grad_project/core/widgets/animated_button.dart';
 import 'password_changed_screen.dart';
 
 class CreateNewPasswordScreen extends StatefulWidget {
   const CreateNewPasswordScreen({super.key});
 
   @override
-  State<CreateNewPasswordScreen> createState() =>
-      _CreateNewPasswordScreenState();
+  State<CreateNewPasswordScreen> createState() => _CreateNewPasswordScreenState();
 }
 
 class _CreateNewPasswordScreenState extends State<CreateNewPasswordScreen> {
-  final TextEditingController passwordController = TextEditingController();
-  final TextEditingController confirmPasswordController =
-      TextEditingController();
-  final GlobalKey<FormState> formKey = GlobalKey<FormState>();
-
-  bool obscurePassword = true;
-  bool obscureConfirmPassword = true;
+  final _passCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  bool _obscurePass = true;
+  bool _obscureConfirm = true;
 
   @override
   void dispose() {
-    passwordController.dispose();
-    confirmPasswordController.dispose();
+    _passCtrl.dispose();
+    _confirmCtrl.dispose();
     super.dispose();
   }
 
-  void _goToSuccessScreen() {
-    if (formKey.currentState!.validate()) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const PasswordChangedScreen(),
-        ),
-      );
+  void _reset() {
+    if (_formKey.currentState!.validate()) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const PasswordChangedScreen()));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5EEDB),
-      body: SafeArea(
-        child: Stack(
-          children: [
-            Positioned(
-              top: 80,
-              left: MediaQuery.of(context).size.width * 0.32,
-              child: Icon(
-                Icons.spa,
-                size: 120,
-                color: const Color(0xFF97B647).withOpacity(0.35),
+      body: Stack(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [kDarkGreen, kMedGreen],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          ),
+          Positioned(top: -30, right: -30,
+              child: Icon(Icons.eco_rounded, size: 180, color: Colors.white.withValues(alpha: 0.07))),
+          Positioned(bottom: 60, left: -40,
+              child: Icon(Icons.local_florist_rounded, size: 160, color: Colors.white.withValues(alpha: 0.06))),
+
+          SafeArea(
+            child: SingleChildScrollView(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back, color: Colors.black),
-                  ),
-                  const Spacer(),
-                  Center(
-                    child: Container(
-                      width: MediaQuery.of(context).size.width * 0.87,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 26,
-                        vertical: 30,
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 0, 0),
+                      child: GestureDetector(
+                        onTap: () => Navigator.pop(context),
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 18),
+                        ),
                       ),
+                    ),
+                  ),
+                  SizedBox(height: 30),
+
+                  Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.lock_outlined, color: Colors.white, size: 48),
+                  ),
+                  SizedBox(height: 20),
+                  Text('New Password',
+                      style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
+                  SizedBox(height: 8),
+                  Text('Create a strong new password',
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 14)),
+
+                  SizedBox(height: 36),
+
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Container(
+                      padding: const EdgeInsets.all(28),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF97B647),
-                        borderRadius: BorderRadius.circular(30),
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: [
+                          BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 24, offset: const Offset(0, 10)),
+                        ],
                       ),
                       child: Form(
-                        key: formKey,
+                        key: _formKey,
                         child: Column(
-                          mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Create new password',
-                              style: TextStyle(
-                                fontSize: 23,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            const Text(
-                              'Your new password must be different\nfrom previous passwords',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.white,
-                                height: 1.6,
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-                            const Text(
-                              'Password',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
+                            Text('Password', style: TextStyle(fontWeight: FontWeight.w700, color: context.appTextDark, fontSize: 14)),
+                            SizedBox(height: 10),
                             TextFormField(
-                              controller: passwordController,
-                              obscureText: obscurePassword,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.black,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: '************',
-                                hintStyle: const TextStyle(
-                                  color: Colors.black54,
-                                  fontWeight: FontWeight.w500,
-                                ),
+                              controller: _passCtrl,
+                              obscureText: _obscurePass,
+                              style: TextStyle(fontSize: 14, color: context.appTextDark),
+                              decoration: kInputDecoration('Enter new password', icon: Icons.lock_outline).copyWith(
                                 suffixIcon: IconButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      obscurePassword = !obscurePassword;
-                                    });
-                                  },
-                                  icon: Icon(
-                                    obscurePassword
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                    color: Colors.grey,
-                                    size: 18,
-                                  ),
-                                ),
-                                filled: true,
-                                fillColor: Colors.white,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: 16,
-                                  horizontal: 14,
-                                ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(30),
-                                  borderSide: BorderSide.none,
-                                ),
-                                errorStyle: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
+                                  icon: Icon(_obscurePass ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                      color: context.appTextGrey, size: 20),
+                                  onPressed: () => setState(() => _obscurePass = !_obscurePass),
                                 ),
                               ),
-                              validator: (value) {
-                                final password = value?.trim() ?? '';
-
-                                if (password.isEmpty) {
-                                  return 'Please enter your password';
-                                }
-
-                                if (password.length < 8) {
-                                  return 'Password must be at least 8 characters';
-                                }
-
+                              validator: (v) {
+                                if (v == null || v.isEmpty) return 'Enter a password';
+                                if (v.length < 8) return 'At least 8 characters';
                                 return null;
                               },
                             ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Must be at least 8 characters',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            const Text(
-                              'Confirm Password',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
+                            SizedBox(height: 18),
+                            Text('Confirm Password', style: TextStyle(fontWeight: FontWeight.w700, color: context.appTextDark, fontSize: 14)),
+                            SizedBox(height: 10),
                             TextFormField(
-                              controller: confirmPasswordController,
-                              obscureText: obscureConfirmPassword,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.black,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: '************',
-                                hintStyle: const TextStyle(
-                                  color: Colors.black54,
-                                  fontWeight: FontWeight.w500,
-                                ),
+                              controller: _confirmCtrl,
+                              obscureText: _obscureConfirm,
+                              style: TextStyle(fontSize: 14, color: context.appTextDark),
+                              decoration: kInputDecoration('Confirm new password', icon: Icons.lock_outline).copyWith(
                                 suffixIcon: IconButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      obscureConfirmPassword =
-                                          !obscureConfirmPassword;
-                                    });
-                                  },
-                                  icon: Icon(
-                                    obscureConfirmPassword
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                    color: Colors.grey,
-                                    size: 18,
-                                  ),
-                                ),
-                                filled: true,
-                                fillColor: Colors.white,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: 16,
-                                  horizontal: 14,
-                                ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(30),
-                                  borderSide: BorderSide.none,
-                                ),
-                                errorStyle: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
+                                  icon: Icon(_obscureConfirm ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                      color: context.appTextGrey, size: 20),
+                                  onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
                                 ),
                               ),
-                              validator: (value) {
-                                final confirmPassword = value?.trim() ?? '';
-
-                                if (confirmPassword.isEmpty) {
-                                  return 'Please confirm your password';
-                                }
-
-                                if (confirmPassword !=
-                                    passwordController.text.trim()) {
-                                  return 'Passwords do not match';
-                                }
-
+                              validator: (v) {
+                                if (v == null || v.isEmpty) return 'Please confirm your password';
+                                if (v != _passCtrl.text) return 'Passwords do not match';
                                 return null;
                               },
                             ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Both passwords must match',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 22),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 48,
-                              child: ElevatedButton(
-                                onPressed: _goToSuccessScreen,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.white,
-                                  foregroundColor: const Color(0xFF97B647),
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(30),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Reset Password',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
+                            SizedBox(height: 28),
+                            AppPrimaryButton(
+                              label: 'Reset Password',
+                              onPressed: _reset,
                             ),
                           ],
                         ),
                       ),
                     ),
                   ),
-                  const Spacer(),
+                  SizedBox(height: 40),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

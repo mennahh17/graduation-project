@@ -1,334 +1,711 @@
 import 'dart:io';
-
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:grad_project/core/theme/app_theme.dart';
 
-import '../../data/datasources/growth_tracking_dummy_data.dart';
 import '../../data/models/growth_tracking_item_model.dart';
 import '../../data/models/plant_model.dart';
+import '../../data/services/growth_tracking_service.dart';
 
 class GrowthTrackingScreen extends StatefulWidget {
   final PlantModel plant;
-
-  const GrowthTrackingScreen({
-    super.key,
-    required this.plant,
-  });
+  const GrowthTrackingScreen({super.key, required this.plant});
 
   @override
   State<GrowthTrackingScreen> createState() => _GrowthTrackingScreenState();
 }
 
-class _GrowthTrackingScreenState extends State<GrowthTrackingScreen> {
-  final TextEditingController noteController = TextEditingController();
-  File? selectedImage;
+class _GrowthTrackingScreenState extends State<GrowthTrackingScreen>
+    with SingleTickerProviderStateMixin {
+  final _noteCtrl = TextEditingController();
+  final _service = GrowthTrackingService();
+  final _picker = ImagePicker();
 
-  String _formatDate(DateTime date) {
-    return '${date.day}/${date.month}/${date.year}';
-  }
+  File? _selectedImage;
+  bool _isSaving = false;
 
-  Future<void> _pickImage(ImageSource source) async {
-    final picker = ImagePicker();
-    final XFile? image = await picker.pickImage(source: source);
+  late final AnimationController _fadeCtrl;
+  late final Animation<double> _fade;
 
-    if (image != null) {
-      setState(() {
-        selectedImage = File(image.path);
-      });
-    }
-  }
-
-  Future<void> _addGrowthUpdate() async {
-    if (selectedImage == null || noteController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please add image and note'),
-        ),
-      );
-      return;
-    }
-
-    final item = GrowthTrackingItemModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      plantId: widget.plant.id,
-      imagePath: selectedImage!.path,
-      note: noteController.text.trim(),
-      createdAt: DateTime.now(),
-    );
-
-    await GrowthTrackingDummyData.addGrowthItem(item);
-
-    noteController.clear();
-
-    setState(() {
-      selectedImage = null;
-    });
-  }
-
-  Widget _growthImage(String imagePath) {
-    if (imagePath.startsWith('assets/')) {
-      return Image.asset(
-        imagePath,
-        width: 85,
-        height: 85,
-        fit: BoxFit.cover,
-      );
-    }
-
-    return Image.file(
-      File(imagePath),
-      width: 85,
-      height: 85,
-      fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) {
-        return Container(
-          width: 85,
-          height: 85,
-          color: const Color(0xFFF5EEDB),
-          child: const Icon(
-            Icons.image_not_supported_outlined,
-            color: Color(0xFF94B447),
-          ),
-        );
-      },
-    );
+  @override
+  void initState() {
+    super.initState();
+    _fadeCtrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 500));
+    _fade = CurvedAnimation(parent: _fadeCtrl, curve: Curves.easeIn);
+    _fadeCtrl.forward();
   }
 
   @override
   void dispose() {
-    noteController.dispose();
+    _noteCtrl.dispose();
+    _fadeCtrl.dispose();
     super.dispose();
+  }
+
+  String _formatDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  Future<void> _pickImage(ImageSource source) async {
+    final f = await _picker.pickImage(source: source, imageQuality: 85);
+    if (f != null && mounted) setState(() => _selectedImage = File(f.path));
+  }
+
+  void _showPicker() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Theme.of(context).cardColor,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                      color: Colors.grey.shade400,
+                      borderRadius: BorderRadius.circular(10))),
+              const SizedBox(height: 16),
+              Text('Add Photo',
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: context.appTextDark)),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _PickerBtn(
+                      icon: Icons.camera_alt_rounded,
+                      label: 'Camera',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _pickImage(ImageSource.camera);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _PickerBtn(
+                      icon: Icons.photo_library_rounded,
+                      label: 'Gallery',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _pickImage(ImageSource.gallery);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    if (_selectedImage == null) {
+      _snack('Please add a photo first 📸', kWarning);
+      return;
+    }
+    if (_noteCtrl.text.trim().isEmpty) {
+      _snack('Please add a note about the growth', kWarning);
+      return;
+    }
+    setState(() => _isSaving = true);
+    try {
+      await _service.addGrowthUpdate(
+        plantId: widget.plant.id,
+        imageFile: _selectedImage!,
+        note: _noteCtrl.text.trim(),
+      );
+      _noteCtrl.clear();
+      setState(() => _selectedImage = null);
+      _snack('Growth update saved! 🌱', kMedGreen);
+    } catch (e) {
+      _snack('Failed to save: $e', kDanger);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  void _snack(String msg, Color color) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg, style: const TextStyle(color: Colors.white)),
+      backgroundColor: color,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      margin: const EdgeInsets.all(16),
+    ));
   }
 
   @override
   Widget build(BuildContext context) {
-    const Color green = Color(0xFF94B447);
-    const Color beige = Color(0xFFF5EEDB);
-
     return Scaffold(
-      backgroundColor: beige,
-      appBar: AppBar(
-        backgroundColor: green,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: Text(
-          '${widget.plant.name} Growth',
-          style: const TextStyle(color: Colors.white),
-        ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Add Growth Update',
-              style: TextStyle(
-                color: Color(0xFF6F8F2C),
-                fontSize: 21,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            GestureDetector(
-              onTap: () => _pickImage(ImageSource.gallery),
-              child: Container(
-                height: 180,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: green),
-                ),
-                child: selectedImage == null
-                    ? const Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.add_a_photo_outlined,
-                            color: green,
-                            size: 46,
-                          ),
-                          SizedBox(height: 8),
-                          Text(
-                            'Add plant growth photo',
-                            style: TextStyle(
-                              color: green,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      )
-                    : ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: Image.file(
-                          selectedImage!,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _pickImage(ImageSource.camera),
-                    icon: const Icon(Icons.camera_alt_outlined),
-                    label: const Text('Camera'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _pickImage(ImageSource.gallery),
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Gallery'),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 14),
-
-            TextField(
-              controller: noteController,
-              maxLines: 3,
-              decoration: InputDecoration(
-                labelText: 'Growth note',
-                hintText: 'Example: New leaves appeared today',
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: _addGrowthUpdate,
-                icon: const Icon(Icons.save_outlined, color: Colors.white),
-                label: const Text(
-                  'Save Growth Update',
-                  style: TextStyle(color: Colors.white),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: green,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 28),
-
-            const Text(
-              'Growth Timeline',
-              style: TextStyle(
-                color: Color(0xFF6F8F2C),
-                fontSize: 21,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-
-            const SizedBox(height: 14),
-
-            ValueListenableBuilder<List<GrowthTrackingItemModel>>(
-              valueListenable: GrowthTrackingDummyData.growthNotifier,
-              builder: (context, items, _) {
-                final plantItems = items
-                    .where((item) => item.plantId == widget.plant.id)
-                    .toList();
-
-                if (plantItems.isEmpty) {
-                  return Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: FadeTransition(
+        opacity: _fade,
+        child: CustomScrollView(
+          slivers: [
+            // ── App bar ─────────────────────────────────────────────────
+            SliverAppBar(
+              expandedHeight: 180,
+              pinned: true,
+              backgroundColor: kDarkGreen,
+              iconTheme: const IconThemeData(color: Colors.white),
+              flexibleSpace: FlexibleSpaceBar(
+                title: Text(
+                  '${widget.plant.name} Growth',
+                  style: const TextStyle(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold),
+                ),
+                background: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [kDarkGreen, kMedGreen],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
-                    child: const Text(
-                      'No growth updates yet.\nAdd your first update to track plant progress.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Color(0xFF6F8F2C),
-                        fontWeight: FontWeight.w600,
-                        height: 1.4,
-                      ),
-                    ),
-                  );
-                }
+                  ),
+                  child: Stack(
+                    children: [
+                      Positioned(
+                          right: -10,
+                          bottom: -10,
+                          child: Icon(Icons.timeline_rounded,
+                              size: 130,
+                              color: Colors.white.withOpacity(0.10))),
+                      Positioned(
+                          left: 16,
+                          bottom: 56,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(12)),
+                                child: const Icon(Icons.local_florist_outlined,
+                                    color: Colors.white, size: 24),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Track every step of growth 🌱',
+                                style: TextStyle(
+                                    color: Colors.white.withOpacity(0.85),
+                                    fontSize: 12),
+                              ),
+                            ],
+                          )),
+                    ],
+                  ),
+                ),
+              ),
+            ),
 
-                return Column(
-                  children: plantItems.map((item) {
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(12),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // ── Add update section ─────────────────────────────
+                    Container(
+                      padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
+                        color: context.appCard,
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: [
+                          BoxShadow(
+                              color: Colors.black.withOpacity(0.07),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4))
+                        ],
                       ),
-                      child: Row(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: _growthImage(item.imagePath),
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(7),
+                                decoration: BoxDecoration(
+                                    color: kLightGreen,
+                                    borderRadius: BorderRadius.circular(10)),
+                                child: const Icon(Icons.add_photo_alternate_outlined,
+                                    color: kDarkGreen, size: 18),
+                              ),
+                              const SizedBox(width: 10),
+                              Text('Add Growth Update',
+                                  style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      color: context.appTextDark)),
+                            ],
                           ),
+                          const SizedBox(height: 14),
 
-                          const SizedBox(width: 12),
-
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _formatDate(item.createdAt),
-                                  style: const TextStyle(
-                                    color: green,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                          // Image picker
+                          GestureDetector(
+                            onTap: _showPicker,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 250),
+                              width: double.infinity,
+                              height: 200,
+                              decoration: BoxDecoration(
+                                color: context.appLightGreen,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: _selectedImage != null
+                                      ? kMedGreen
+                                      : kMedGreen.withOpacity(0.4),
+                                  width: _selectedImage != null ? 2 : 1,
                                 ),
-
-                                const SizedBox(height: 6),
-
-                                Text(
-                                  item.note,
-                                  style: const TextStyle(
-                                    color: Color(0xFF444444),
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ],
+                              ),
+                              child: _selectedImage == null
+                                  ? Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(14),
+                                          decoration: BoxDecoration(
+                                              color:
+                                                  kMedGreen.withOpacity(0.2),
+                                              shape: BoxShape.circle),
+                                          child: const Icon(
+                                              Icons.add_a_photo_rounded,
+                                              color: kDarkGreen,
+                                              size: 36),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Text('Tap to add growth photo',
+                                            style: TextStyle(
+                                                color: context.appTextDark,
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 14)),
+                                        const SizedBox(height: 4),
+                                        Text('Camera or Gallery',
+                                            style: TextStyle(
+                                                color: context.appTextGrey,
+                                                fontSize: 12)),
+                                      ],
+                                    )
+                                  : Stack(
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(18),
+                                          child: Image.file(_selectedImage!,
+                                              width: double.infinity,
+                                              height: 200,
+                                              fit: BoxFit.cover),
+                                        ),
+                                        Positioned(
+                                          top: 8,
+                                          right: 8,
+                                          child: GestureDetector(
+                                            onTap: () => setState(
+                                                () => _selectedImage = null),
+                                            child: Container(
+                                              padding: const EdgeInsets.all(6),
+                                              decoration: const BoxDecoration(
+                                                  color: Colors.black54,
+                                                  shape: BoxShape.circle),
+                                              child: const Icon(
+                                                  Icons.close_rounded,
+                                                  color: Colors.white,
+                                                  size: 16),
+                                            ),
+                                          ),
+                                        ),
+                                        Positioned(
+                                          bottom: 8,
+                                          right: 8,
+                                          child: GestureDetector(
+                                            onTap: _showPicker,
+                                            child: Container(
+                                              padding: const EdgeInsets.all(8),
+                                              decoration: BoxDecoration(
+                                                  color: Colors.white
+                                                      .withOpacity(0.9),
+                                                  shape: BoxShape.circle),
+                                              child: const Icon(
+                                                  Icons.edit_rounded,
+                                                  color: kDarkGreen,
+                                                  size: 16),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                             ),
                           ),
+                          const SizedBox(height: 12),
 
-                          IconButton(
-                            onPressed: () {
-                              GrowthTrackingDummyData.deleteGrowthItem(item.id);
-                            },
-                            icon: const Icon(
-                              Icons.delete_outline,
-                              color: Colors.redAccent,
+                          // Note field
+                          TextField(
+                            controller: _noteCtrl,
+                            maxLines: 3,
+                            style: TextStyle(
+                                color: context.appTextDark, fontSize: 14),
+                            decoration: InputDecoration(
+                              hintText:
+                                  'Describe the growth... (e.g. new leaves appeared)',
+                              hintStyle: TextStyle(
+                                  color: context.appTextGrey, fontSize: 13),
+                              filled: true,
+                              fillColor: context.appLightGreen,
+                              contentPadding: const EdgeInsets.all(14),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide.none,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide(
+                                    color: kMedGreen.withOpacity(0.3)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: const BorderSide(
+                                    color: kMedGreen, width: 1.5),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: ElevatedButton(
+                              onPressed: _isSaving ? null : _save,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: kDarkGreen,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16)),
+                              ),
+                              child: _isSaving
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                          color: Colors.white),
+                                    )
+                                  : const Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.save_rounded, size: 18),
+                                        SizedBox(width: 8),
+                                        Text('Save Update',
+                                            style: TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w700)),
+                                      ],
+                                    ),
                             ),
                           ),
                         ],
                       ),
-                    );
-                  }).toList(),
-                );
-              },
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    // ── Timeline ─────────────────────────────────────
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                              color: kLightGreen,
+                              borderRadius: BorderRadius.circular(10)),
+                          child: const Icon(Icons.timeline_rounded,
+                              color: kDarkGreen, size: 18),
+                        ),
+                        const SizedBox(width: 10),
+                        Text('Growth Timeline',
+                            style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: context.appTextDark)),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    StreamBuilder<List<GrowthTrackingItemModel>>(
+                      stream:
+                          _service.getGrowthUpdatesStream(widget.plant.id),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Center(
+                              child: Padding(
+                            padding: EdgeInsets.all(32),
+                            child: CircularProgressIndicator(color: kMedGreen),
+                          ));
+                        }
+
+                        if (snapshot.hasError) {
+                          return Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                                color: context.appCard,
+                                borderRadius: BorderRadius.circular(16)),
+                            child: Text(
+                              'Error: ${snapshot.error}',
+                              style: const TextStyle(color: kDanger),
+                            ),
+                          );
+                        }
+
+                        final items = snapshot.data ?? [];
+                        if (items.isEmpty) {
+                          return Container(
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(
+                              color: context.appLightGreen,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Column(
+                              children: [
+                                Icon(Icons.local_florist_outlined,
+                                    color: kMedGreen, size: 40),
+                                const SizedBox(height: 10),
+                                Text('No growth updates yet',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: kDarkGreen,
+                                        fontSize: 15)),
+                                const SizedBox(height: 4),
+                                Text(
+                                    'Add your first update to track the plant\'s progress',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                        color: kMedGreen, fontSize: 12)),
+                              ],
+                            ),
+                          );
+                        }
+
+                        return Column(
+                          children: items.asMap().entries.map((entry) {
+                            final i = entry.key;
+                            final item = entry.value;
+                            return _TimelineItem(
+                              item: item,
+                              isFirst: i == 0,
+                              isLast: i == items.length - 1,
+                              formatDate: _formatDate,
+                              onDelete: () =>
+                                  _service.deleteGrowthUpdate(item.id),
+                            );
+                          }).toList(),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 32),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PickerBtn extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _PickerBtn({required this.icon, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          decoration: BoxDecoration(
+              color: kLightGreen, borderRadius: BorderRadius.circular(16)),
+          child: Column(
+            children: [
+              Icon(icon, color: kDarkGreen, size: 28),
+              const SizedBox(height: 6),
+              Text(label,
+                  style: const TextStyle(
+                      color: kDarkGreen, fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ),
+      );
+}
+
+class _TimelineItem extends StatelessWidget {
+  final GrowthTrackingItemModel item;
+  final bool isFirst;
+  final bool isLast;
+  final String Function(DateTime) formatDate;
+  final VoidCallback onDelete;
+
+  const _TimelineItem({
+    required this.item,
+    required this.isFirst,
+    required this.isLast,
+    required this.formatDate,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Timeline indicator
+          SizedBox(
+            width: 32,
+            child: Column(
+              children: [
+                Container(
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: isFirst ? kDarkGreen : kMedGreen,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                    boxShadow: [
+                      BoxShadow(
+                          color: kMedGreen.withOpacity(0.3), blurRadius: 4)
+                    ],
+                  ),
+                ),
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                        width: 2,
+                        color: kLightGreen,
+                        margin: const EdgeInsets.symmetric(vertical: 2)),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          // Content
+          Expanded(
+            child: Container(
+              margin: EdgeInsets.only(bottom: isLast ? 0 : 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: context.appCard,
+                borderRadius: BorderRadius.circular(18),
+                border: isFirst
+                    ? Border.all(color: kMedGreen.withOpacity(0.4))
+                    : null,
+                boxShadow: [
+                  BoxShadow(
+                      color: Colors.black.withOpacity(0.06),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3))
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                            color: isFirst ? kDarkGreen : kLightGreen,
+                            borderRadius: BorderRadius.circular(8)),
+                        child: Text(
+                          formatDate(item.createdAt),
+                          style: TextStyle(
+                              color: isFirst ? Colors.white : kDarkGreen,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      if (isFirst) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                              color: kMedGreen.withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(8)),
+                          child: const Text('Latest',
+                              style: TextStyle(
+                                  color: kMedGreen,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                      ],
+                      const Spacer(),
+                      GestureDetector(
+                        onTap: onDelete,
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                              color: kDanger.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(8)),
+                          child: const Icon(Icons.delete_outline_rounded,
+                              color: kDanger, size: 16),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (item.imageUrl.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: CachedNetworkImage(
+                        imageUrl: item.imageUrl,
+                        width: double.infinity,
+                        height: 160,
+                        fit: BoxFit.cover,
+                        placeholder: (_, __) => Container(
+                            height: 160,
+                            color: kLightGreen,
+                            child: const Center(
+                                child: CircularProgressIndicator(
+                                    color: kMedGreen))),
+                        errorWidget: (_, __, ___) => Container(
+                            height: 80,
+                            color: kLightGreen,
+                            child: const Center(
+                                child: Icon(Icons.image_not_supported_outlined,
+                                    color: kMedGreen))),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Text(item.note,
+                      style: TextStyle(
+                          color: context.appTextDark,
+                          fontSize: 13,
+                          height: 1.5)),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

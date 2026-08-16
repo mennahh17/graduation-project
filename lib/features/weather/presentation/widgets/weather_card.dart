@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:grad_project/core/theme/app_theme.dart';
 import 'package:grad_project/features/weather/presentation/screens/weather_details_screen.dart';
 import '../../data/models/weather_model.dart';
 import '../../data/services/weather_service.dart';
@@ -21,15 +22,17 @@ class _WeatherCardState extends State<WeatherCard> {
   }
 
   Future<void> fetchWeather() async {
-    final service = WeatherService();
-    final result = await service.getWeather("Cairo");
-
-    if (!mounted) return;
-
-    setState(() {
-      weather = result;
-      isLoading = false;
-    });
+    try {
+      final result = await WeatherService().getWeather();
+      if (!mounted) return;
+      setState(() {
+        weather = result;
+        isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => isLoading = false);
+    }
   }
 
   IconData _getWeatherIcon(String description) {
@@ -74,7 +77,7 @@ class _WeatherCardState extends State<WeatherCard> {
           color: const Color(0xFFD9E3B8),
           borderRadius: BorderRadius.circular(26),
         ),
-        child: const Center(
+        child: Center(
           child: CircularProgressIndicator(
             color: Color(0xFF88A63C),
           ),
@@ -85,19 +88,48 @@ class _WeatherCardState extends State<WeatherCard> {
     if (weather == null) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         margin: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white54,
+          color: Colors.white,
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0xFF97B647)),
+          border: Border.all(color: kLightGreen),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 8)],
         ),
-        child: const Text(
-          'Failed to load weather',
-          style: TextStyle(
-            color: Color(0xFF6F8F2C),
-            fontWeight: FontWeight.w600,
-          ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: const BoxDecoration(color: kLightGreen, shape: BoxShape.circle),
+              child: Icon(Icons.cloud_off_rounded, color: kDarkGreen, size: 24),
+            ),
+            SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Weather unavailable', style: TextStyle(fontWeight: FontWeight.bold, color: context.appTextDark, fontSize: 14)),
+                  SizedBox(height: 2),
+                  Text('Check your internet connection', style: TextStyle(color: context.appTextGrey, fontSize: 12)),
+                ],
+              ),
+            ),
+            GestureDetector(
+              onTap: fetchWeather,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(color: kLightGreen, borderRadius: BorderRadius.circular(12)),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.refresh_rounded, color: kDarkGreen, size: 16),
+                    SizedBox(width: 4),
+                    Text('Retry', style: TextStyle(color: kDarkGreen, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -123,14 +155,11 @@ class _WeatherCardState extends State<WeatherCard> {
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF97B647),
-              Color(0xFF6F8F2C),
-            ],
+            colors: [Color(0xFF1B5E3B), Color(0xFF52B788)],
           ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF6F8F2C).withOpacity(0.28),
+              color: const Color(0xFF1B5E3B).withOpacity(0.30),
               blurRadius: 18,
               offset: const Offset(0, 10),
             ),
@@ -169,20 +198,20 @@ class _WeatherCardState extends State<WeatherCard> {
                         size: 30,
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             weather!.cityName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.white,
                               fontSize: 22,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          const SizedBox(height: 3),
+                          SizedBox(height: 3),
                           Text(
                             weather!.description,
                             style: TextStyle(
@@ -195,7 +224,7 @@ class _WeatherCardState extends State<WeatherCard> {
                     ),
                     Text(
                       '${weather!.temperature.toStringAsFixed(1)}°',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Colors.white,
                         fontSize: 40,
                         fontWeight: FontWeight.w900,
@@ -203,7 +232,7 @@ class _WeatherCardState extends State<WeatherCard> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: 18),
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -237,15 +266,15 @@ class _WeatherCardState extends State<WeatherCard> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                SizedBox(height: 14),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.eco_outlined,
                       color: Colors.white,
                       size: 18,
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         tip,
@@ -257,7 +286,7 @@ class _WeatherCardState extends State<WeatherCard> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    SizedBox(width: 6),
                     Icon(
                       Icons.arrow_forward_ios_rounded,
                       color: Colors.white.withOpacity(0.9),
@@ -295,7 +324,7 @@ class _WeatherInfoItem extends StatelessWidget {
           color: Colors.white,
           size: 20,
         ),
-        const SizedBox(width: 7),
+        SizedBox(width: 7),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -306,10 +335,10 @@ class _WeatherInfoItem extends StatelessWidget {
                 fontSize: 11,
               ),
             ),
-            const SizedBox(height: 2),
+            SizedBox(height: 2),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 color: Colors.white,
                 fontSize: 13,
                 fontWeight: FontWeight.w700,

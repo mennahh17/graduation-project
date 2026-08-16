@@ -1,4 +1,8 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:grad_project/core/theme/app_theme.dart';
 import 'sign_up_success_page.dart';
 import '../widgets/signup_widgets.dart';
 
@@ -25,120 +29,62 @@ class SignUpCodePage extends StatefulWidget {
 }
 
 class _SignUpCodePageState extends State<SignUpCodePage> {
-  final code1 = TextEditingController();
-  final code2 = TextEditingController();
-  final code3 = TextEditingController();
-  final code4 = TextEditingController();
+  final List<TextEditingController> _ctrls = List.generate(4, (_) => TextEditingController());
+  final List<FocusNode> _nodes = List.generate(4, (_) => FocusNode());
+  bool _isLoading = false;
 
   @override
   void dispose() {
-    code1.dispose();
-    code2.dispose();
-    code3.dispose();
-    code4.dispose();
+    for (final c in _ctrls) c.dispose();
+    for (final n in _nodes) n.dispose();
     super.dispose();
   }
 
-  void _verifyCode() {
-    final code = code1.text + code2.text + code3.text + code4.text;
-
+  Future<void> _verifyCode() async {
+    final code = _ctrls.map((c) => c.text).join();
     if (code.length != 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter the 4-digit code'),
-        ),
-      );
+      _snack('Please enter the 4-digit code');
       return;
     }
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) {
-        return AlertDialog(
-          backgroundColor: kGreen,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          content: SizedBox(
-            height: 170,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.verified_user_outlined,
-                  color: Colors.white,
-                  size: 34,
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Phone number verified successfully.\nYou can now start helping your plants stay healthy 🌱',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: 90,
-                  height: 34,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const SignUpSuccessPage(),
-                        ),
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: kGreen,
-                    ),
-                    child: const Text('next'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+    setState(() => _isLoading = true);
+    try {
+      final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: widget.email, password: widget.password,
+      );
+      final uid = credential.user!.uid;
+      final fullName = '${widget.firstName} ${widget.lastName}'.trim();
+
+      await FirebaseFirestore.instance.collection('users').doc(uid).set({
+        'full_name': fullName,
+        'email': widget.email,
+        'address': widget.address,
+        'phone': widget.phone,
+        'followers': [],
+        'following': [],
+        'created_at': FieldValue.serverTimestamp(),
+      });
+
+      final prefs = await SharedPreferences.getInstance();
+      // Save with UID prefix so each account has separate data
+      await prefs.setString('${uid}_profile_full_name', fullName);
+
+      if (!mounted) return;
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const SignUpSuccessPage()));
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      String msg = 'Registration failed. Please try again.';
+      if (e.code == 'email-already-in-use') msg = 'This email is already registered.';
+      else if (e.code == 'weak-password') msg = 'Password too weak. Use 6+ characters.';
+      else if (e.code == 'invalid-email') msg = 'Invalid email address.';
+      _snack(msg);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
-  Widget codeBox(TextEditingController controller) {
-    return SizedBox(
-      width: 50,
-      height: 56,
-      child: TextField(
-        controller: controller,
-        keyboardType: TextInputType.number,
-        textAlign: TextAlign.center,
-        maxLength: 1,
-        style: const TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.bold,
-          color: Colors.black,
-        ),
-        decoration: InputDecoration(
-          counterText: '',
-          filled: true,
-          fillColor: const Color(0xFFEAE8C9),
-          contentPadding: const EdgeInsets.symmetric(vertical: 14),
-          enabledBorder: OutlineInputBorder(
-            borderSide: const BorderSide(color: Color(0xFFB8BE96)),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderSide: const BorderSide(color: kGreen, width: 1.5),
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-      ),
-    );
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: kDarkGreen));
   }
 
   @override
@@ -146,64 +92,108 @@ class _SignUpCodePageState extends State<SignUpCodePage> {
     return SignupScaffold(
       child: Column(
         children: [
-          const TopBackButton(),
+          Row(children: [const TopBackButton(), Spacer()]),
           const SignupHeader(),
-          const SignupTitle(
-            title:
-                'Enter the 4-digit verification code\nsent to your phone number to\ncontinue:',
-          ),
-
-          const SizedBox(height: 20),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              codeBox(code1),
-              codeBox(code2),
-              codeBox(code3),
-              codeBox(code4),
-            ],
-          ),
-
-          const SizedBox(height: 34),
-
-          SignupNextButton(
-            onPressed: _verifyCode,
-            text: 'Verify Code',
-          ),
-
-          const SizedBox(height: 16),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text(
-                "Didn't receive the code? ",
-                style: TextStyle(
-                  color: Color(0xFFB8B08F),
-                  fontSize: 12,
+          SignupCard(
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: const BoxDecoration(color: kLightGreen, shape: BoxShape.circle),
+                  child: Icon(Icons.verified_user_rounded, color: kDarkGreen, size: 36),
                 ),
-              ),
-              GestureDetector(
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Verification code resent successfully'),
+                SizedBox(height: 16),
+                Text('Verification Code', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: context.appTextDark)),
+                SizedBox(height: 8),
+                Text(
+                  'Enter the 4-digit code sent to\n${widget.phone}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.appTextGrey, fontSize: 13, height: 1.4),
+                ),
+                SizedBox(height: 28),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: List.generate(4, (i) => _OtpBox(
+                    controller: _ctrls[i],
+                    focusNode: _nodes[i],
+                    onChanged: (v) {
+                      if (v.length == 1 && i < 3) _nodes[i + 1].requestFocus();
+                      if (v.isEmpty && i > 0) _nodes[i - 1].requestFocus();
+                    },
+                  )),
+                ),
+                SizedBox(height: 28),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: _isLoading ? null : _verifyCode,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: kDarkGreen,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
-                  );
-                },
-                child: const Text(
-                  'Resend',
-                  style: TextStyle(
-                    color: kGreen,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    child: _isLoading
+                        ? SizedBox(width: 22, height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : Text('Create Account', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                   ),
                 ),
-              ),
-            ],
+                SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text("Didn't receive code? ", style: TextStyle(color: context.appTextGrey, fontSize: 13)),
+                    GestureDetector(
+                      onTap: () => _snack('Verification code resent'),
+                      child: Text('Resend', style: TextStyle(color: kDarkGreen, fontSize: 13, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
+          SizedBox(height: 20),
         ],
+      ),
+    );
+  }
+}
+
+class _OtpBox extends StatelessWidget {
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onChanged;
+  const _OtpBox({required this.controller, required this.focusNode, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 60,
+      height: 64,
+      child: TextField(
+        controller: controller,
+        focusNode: focusNode,
+        keyboardType: TextInputType.number,
+        textAlign: TextAlign.center,
+        maxLength: 1,
+        onChanged: onChanged,
+        style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: context.appTextDark),
+        decoration: InputDecoration(
+          counterText: '',
+          filled: true,
+          fillColor: kLightGreen,
+          contentPadding: const EdgeInsets.symmetric(vertical: 16),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: kMedGreen, width: 1.2),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: kDarkGreen, width: 2),
+          ),
+        ),
       ),
     );
   }

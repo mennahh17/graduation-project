@@ -39,7 +39,7 @@ class WeatherDayDetailsScreen extends StatelessWidget {
     final first = dayForecast.first;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5EEDB),
+      backgroundColor: const Color(0xFFF2F7EE),
       body: SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -49,7 +49,7 @@ class WeatherDayDetailsScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [Color(0xFF97B647), Color(0xFF6F8F2C)],
+                    colors: [Color(0xFF2D6A4F), Color(0xFF52B788)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
@@ -64,7 +64,7 @@ class WeatherDayDetailsScreen extends StatelessWidget {
                       children: [
                         IconButton(
                           onPressed: () => Navigator.pop(context),
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.arrow_back_ios_new,
                             color: Colors.white,
                           ),
@@ -73,23 +73,23 @@ class WeatherDayDetailsScreen extends StatelessWidget {
                           child: Text(
                             '$dayName Details',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.white,
                               fontSize: 20,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 48),
+                        SizedBox(width: 48),
                       ],
                     ),
-                    const SizedBox(height: 20),
+                    SizedBox(height: 20),
                     Icon(
                       getWeatherIcon(first.description),
                       color: Colors.white,
                       size: 90,
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
                     Text(
                       first.description,
                       style: TextStyle(
@@ -97,10 +97,10 @@ class WeatherDayDetailsScreen extends StatelessWidget {
                         fontSize: 16,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
                     Text(
                       '${first.temperature.toStringAsFixed(1)}°C',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: Colors.white,
                         fontSize: 56,
                         fontWeight: FontWeight.w900,
@@ -123,7 +123,7 @@ class WeatherDayDetailsScreen extends StatelessWidget {
                             value: '${first.humidity}%',
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        SizedBox(width: 12),
                         Expanded(
                           child: _InfoBox(
                             icon: Icons.air,
@@ -134,17 +134,17 @@ class WeatherDayDetailsScreen extends StatelessWidget {
                       ],
                     ),
 
-                    const SizedBox(height: 20),
+                    SizedBox(height: 20),
 
                     const _SectionTitle(title: 'Day Forecast'),
-                    const SizedBox(height: 10),
+                    SizedBox(height: 10),
 
                     SizedBox(
                       height: 132,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: dayForecast.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 10),
+                        separatorBuilder: (_, __) => SizedBox(width: 10),
                         itemBuilder: (context, index) {
                           final item = dayForecast[index];
 
@@ -155,10 +155,10 @@ class WeatherDayDetailsScreen extends StatelessWidget {
                               vertical: 12,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.78),
+                              color: Colors.white,
                               borderRadius: BorderRadius.circular(22),
                               border: Border.all(
-                                color: const Color(0xFFD9E3B8),
+                                color: const Color(0xFFD8F3DC),
                               ),
                             ),
                             child: Column(
@@ -166,21 +166,21 @@ class WeatherDayDetailsScreen extends StatelessWidget {
                               children: [
                                 Text(
                                   formatHour(item.dateTime),
-                                  style: const TextStyle(
-                                    color: Color(0xFF6F8F2C),
+                                  style: TextStyle(
+                                    color: Color(0xFF2D6A4F),
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
                                 Icon(
                                   getWeatherIcon(item.description),
-                                  color: const Color(0xFF88A63C),
+                                  color: const Color(0xFF52B788),
                                   size: 28,
                                 ),
                                 Text(
                                   '${item.temperature.toStringAsFixed(0)}°',
-                                  style: const TextStyle(
-                                    color: Color(0xFF6F8F2C),
+                                  style: TextStyle(
+                                    color: Color(0xFF2D6A4F),
                                     fontSize: 18,
                                     fontWeight: FontWeight.w900,
                                   ),
@@ -192,7 +192,7 @@ class WeatherDayDetailsScreen extends StatelessWidget {
                       ),
                     ),
 
-                    const SizedBox(height: 20),
+                    SizedBox(height: 20),
 
                     Container(
                       width: double.infinity,
@@ -201,11 +201,11 @@ class WeatherDayDetailsScreen extends StatelessWidget {
                         color: const Color(0xFFD9E3B8),
                         borderRadius: BorderRadius.circular(24),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
                           Icon(
                             Icons.eco_outlined,
-                            color: Color(0xFF6F8F2C),
+                            color: Color(0xFF2D6A4F),
                             size: 32,
                           ),
                           SizedBox(width: 12),
@@ -213,7 +213,7 @@ class WeatherDayDetailsScreen extends StatelessWidget {
                             child: Text(
                               'Check the weather during the day before watering or moving your seedlings.',
                               style: TextStyle(
-                                color: Color(0xFF6F8F2C),
+                                color: Color(0xFF2D6A4F),
                                 fontSize: 14,
                                 height: 1.4,
                                 fontWeight: FontWeight.w600,
@@ -252,21 +252,21 @@ class _InfoBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.75),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFD9E3B8)),
+        border: Border.all(color: const Color(0xFFD8F3DC)),
       ),
       child: Column(
         children: [
-          Icon(icon, color: const Color(0xFF88A63C), size: 28),
-          const SizedBox(height: 8),
+          Icon(icon, color: const Color(0xFF52B788), size: 28),
+          SizedBox(height: 8),
           Text(
             title,
-            style: const TextStyle(color: Color(0xFF6F8F2C), fontSize: 13),
+            style: TextStyle(color: Color(0xFF2D6A4F), fontSize: 13),
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: 4),
           Text(
             value,
-            style: const TextStyle(
-              color: Color(0xFF6F8F2C),
+            style: TextStyle(
+              color: Color(0xFF2D6A4F),
               fontSize: 17,
               fontWeight: FontWeight.w800,
             ),
@@ -288,8 +288,8 @@ class _SectionTitle extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: Text(
         title,
-        style: const TextStyle(
-          color: Color(0xFF88A63C),
+        style: TextStyle(
+          color: Color(0xFF52B788),
           fontSize: 20,
           fontWeight: FontWeight.w800,
         ),

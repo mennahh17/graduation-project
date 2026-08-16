@@ -26,7 +26,7 @@ class AboutDetailsScreen extends StatelessWidget {
                         color: Color(0xFF97B647),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.arrow_back, color: Colors.white),
+                      child: Icon(Icons.arrow_back, color: Colors.white),
                     ),
                   ),
                   IconButton(
@@ -38,7 +38,7 @@ class AboutDetailsScreen extends StatelessWidget {
                         ),
                       );
                     },
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.notifications_none,
                       color: Color(0xFF97B647),
                       size: 28,
@@ -46,7 +46,7 @@ class AboutDetailsScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 25),
+              SizedBox(height: 25),
 
               Expanded(
                 child: SingleChildScrollView(

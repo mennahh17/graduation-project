@@ -1,29 +1,66 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 class CommunityPost {
   final String id;
+  final String userId;
   final String userName;
-  final String? userImage;
+  final String? userImageUrl;
   final String content;
-  final String? postImage;
+  final String? postImageUrl;
   final DateTime createdAt;
   int reactionsCount;
   int commentsCount;
   int sharesCount;
   bool isReacted;
+  final List<String> tags;
 
   CommunityPost({
     required this.id,
+    required this.userId,
     required this.userName,
-    this.userImage,
+    this.userImageUrl,
     required this.content,
-    this.postImage,
+    this.postImageUrl,
     required this.createdAt,
     this.reactionsCount = 0,
     this.commentsCount = 0,
     this.sharesCount = 0,
     this.isReacted = false,
+    this.tags = const [],
   });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'user_id': userId,
+    'user_name': userName,
+    'user_image_url': userImageUrl,
+    'content': content,
+    'post_image_url': postImageUrl,
+    'created_at': FieldValue.serverTimestamp(),
+    'reactions_count': reactionsCount,
+    'comments_count': commentsCount,
+    'shares_count': sharesCount,
+    'tags': tags,
+  };
+
+  factory CommunityPost.fromJson(Map<String, dynamic> json) => CommunityPost(
+    id: json['id'] ?? '',
+    userId: json['user_id'] ?? '',
+    userName: json['user_name'] ?? '',
+    userImageUrl: json['user_image_url'],
+    content: json['content'] ?? '',
+    postImageUrl: json['post_image_url'],
+    createdAt: json['created_at'] == null
+        ? DateTime.now()
+        : json['created_at'] is Timestamp
+            ? (json['created_at'] as Timestamp).toDate()
+            : DateTime.parse(json['created_at']),
+    reactionsCount: (json['reactions_count'] as num?)?.toInt() ?? 0,
+    commentsCount: (json['comments_count'] as num?)?.toInt() ?? 0,
+    sharesCount: (json['shares_count'] as num?)?.toInt() ?? 0,
+    tags: List<String>.from(json['tags'] ?? []),
+  );
 }
 
 class CommunityPostsStore {
@@ -32,22 +69,17 @@ class CommunityPostsStore {
   static final ValueNotifier<List<CommunityPost>> postsNotifier =
       ValueNotifier<List<CommunityPost>>([]);
 
-  static void addPost(CommunityPost post) {
-    final currentPosts = List<CommunityPost>.from(postsNotifier.value);
-    currentPosts.insert(0, post);
-    postsNotifier.value = currentPosts;
+  static void setAll(List<CommunityPost> posts) {
+    postsNotifier.value = posts;
   }
 
   static void toggleReaction(String postId) {
     final currentPosts = List<CommunityPost>.from(postsNotifier.value);
-
     for (int i = 0; i < currentPosts.length; i++) {
       if (currentPosts[i].id == postId) {
         if (currentPosts[i].isReacted) {
           currentPosts[i].isReacted = false;
-          if (currentPosts[i].reactionsCount > 0) {
-            currentPosts[i].reactionsCount--;
-          }
+          if (currentPosts[i].reactionsCount > 0) currentPosts[i].reactionsCount--;
         } else {
           currentPosts[i].isReacted = true;
           currentPosts[i].reactionsCount++;
@@ -55,33 +87,6 @@ class CommunityPostsStore {
         break;
       }
     }
-
-    postsNotifier.value = currentPosts;
-  }
-
-  static void addComment(String postId) {
-    final currentPosts = List<CommunityPost>.from(postsNotifier.value);
-
-    for (int i = 0; i < currentPosts.length; i++) {
-      if (currentPosts[i].id == postId) {
-        currentPosts[i].commentsCount++;
-        break;
-      }
-    }
-
-    postsNotifier.value = currentPosts;
-  }
-
-  static void addShare(String postId) {
-    final currentPosts = List<CommunityPost>.from(postsNotifier.value);
-
-    for (int i = 0; i < currentPosts.length; i++) {
-      if (currentPosts[i].id == postId) {
-        currentPosts[i].sharesCount++;
-        break;
-      }
-    }
-
     postsNotifier.value = currentPosts;
   }
 }

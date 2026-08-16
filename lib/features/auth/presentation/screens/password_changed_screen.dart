@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:grad_project/core/theme/app_theme.dart';
 import 'sign_in_screen.dart';
 
 class PasswordChangedScreen extends StatelessWidget {
@@ -7,104 +8,90 @@ class PasswordChangedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5EEDB),
-      body: SafeArea(
-        child: Stack(
-          children: [
-            Positioned(
-              top: 80,
-              left: MediaQuery.of(context).size.width * 0.32,
-              child: Icon(
-                Icons.spa,
-                size: 120,
-                color: const Color(0xFF97B647).withOpacity(0.35),
+      body: Stack(
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [kDarkGreen, kMedGreen],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          ),
+          Positioned(top: -30, right: -30,
+              child: Icon(Icons.eco_rounded, size: 180, color: Colors.white.withValues(alpha: 0.07))),
+          Positioned(bottom: 60, left: -40,
+              child: Icon(Icons.local_florist_rounded, size: 160, color: Colors.white.withValues(alpha: 0.06))),
+          Positioned(top: 250, right: -20,
+              child: Icon(Icons.grass_rounded, size: 130, color: Colors.white.withValues(alpha: 0.05))),
+
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back, color: Colors.black),
+                  // ── Success icon ───────────────────────────────────────
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Container(
+                        width: 130,
+                        height: 130,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: 0.15),
+                        ),
+                      ),
+                      Container(
+                        width: 100,
+                        height: 100,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: 0.25),
+                        ),
+                        child: Icon(Icons.check_circle_outline_rounded, color: Colors.white, size: 58),
+                      ),
+                    ],
                   ),
-                  const Spacer(),
-                  Center(
-                    child: Container(
-                      width: MediaQuery.of(context).size.width * 0.87,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 26,
-                        vertical: 34,
+                  SizedBox(height: 32),
+                  Text('Password Changed!',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold, height: 1.3)),
+                  SizedBox(height: 14),
+                  Text(
+                    'Your password has been reset successfully.\nYou can now sign in with your new password.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 14, height: 1.6),
+                  ),
+                  SizedBox(height: 48),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pushAndRemoveUntil(
+                          context,
+                          MaterialPageRoute(builder: (_) => const SignInScreen()),
+                          (_) => false,
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Theme.of(context).cardColor,
+                        foregroundColor: kDarkGreen,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                       ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF97B647),
-                        borderRadius: BorderRadius.circular(30),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Password changed\nsuccessfully !',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                              height: 1.4,
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          const Text(
-                            'Your password has been changed\nsuccessfully',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.white,
-                              height: 1.6,
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 48,
-                            child: ElevatedButton(
-                              onPressed: () {
-                                Navigator.pushAndRemoveUntil(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const SignInScreen(),
-                                  ),
-                                  (route) => false,
-                                );
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: const Color(0xFF97B647),
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(30),
-                                ),
-                              ),
-                              child: const Text(
-                                'Back to account',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      child: Text('Back to Sign In',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                     ),
                   ),
-                  const Spacer(),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

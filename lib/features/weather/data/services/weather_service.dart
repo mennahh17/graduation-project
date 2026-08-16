@@ -1,37 +1,78 @@
 import 'dart:convert';
+import 'package:geolocator/geolocator.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:http/http.dart' as http;
 import '../models/weather_model.dart';
 import '../models/forecast_model.dart';
 
 class WeatherService {
-  final String apiKey = "9701d272f415e9286c2dfc9e80f357fc";
+  static const String _apiKey = "9701d272f415e9286c2dfc9e80f357fc";
 
-  Future<WeatherModel?> getWeather(String city) async {
-    final url =
-        "https://api.openweathermap.org/data/2.5/weather?q=$city&appid=$apiKey&units=metric";
+  /// Get city name from GPS coordinates
+  Future<String> getCityFromLocation() async {
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return 'Cairo';
 
-    final response = await http.get(Uri.parse(url));
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) return 'Cairo';
+      }
+      if (permission == LocationPermission.deniedForever) return 'Cairo';
 
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      return WeatherModel.fromJson(data);
-    } else {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.low,
+          timeLimit: Duration(seconds: 8),
+        ),
+      );
+
+      final placemarks = await placemarkFromCoordinates(
+        position.latitude,
+        position.longitude,
+      );
+
+      if (placemarks.isNotEmpty) {
+        return placemarks.first.locality ??
+            placemarks.first.administrativeArea ??
+            'Cairo';
+      }
+      return 'Cairo';
+    } catch (_) {
+      return 'Cairo';
+    }
+  }
+
+  Future<WeatherModel?> getWeather([String? city]) async {
+    try {
+      final cityName = city ?? await getCityFromLocation();
+      final url =
+          "https://api.openweathermap.org/data/2.5/weather?q=$cityName&appid=$_apiKey&units=metric";
+      final response =
+          await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        return WeatherModel.fromJson(jsonDecode(response.body));
+      }
+      return null;
+    } catch (_) {
       return null;
     }
   }
 
-  Future<List<ForecastModel>> getForecast(String city) async {
-    final url =
-        "https://api.openweathermap.org/data/2.5/forecast?q=$city&appid=$apiKey&units=metric";
-
-    final response = await http.get(Uri.parse(url));
-
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      final List list = data['list'];
-
-      return list.map((item) => ForecastModel.fromJson(item)).toList();
-    } else {
+  Future<List<ForecastModel>> getForecast([String? city]) async {
+    try {
+      final cityName = city ?? await getCityFromLocation();
+      final url =
+          "https://api.openweathermap.org/data/2.5/forecast?q=$cityName&appid=$_apiKey&units=metric";
+      final response =
+          await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        final List list = jsonDecode(response.body)['list'];
+        return list.map((item) => ForecastModel.fromJson(item)).toList();
+      }
+      return [];
+    } catch (_) {
       return [];
     }
   }

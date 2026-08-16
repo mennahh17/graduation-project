@@ -60,21 +60,21 @@ class _AddPlantNoteScreenState extends State<AddPlantNoteScreen> {
                 children: [
                   IconButton(
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.menu,
                       color: Color(0xFF88A63C),
                     ),
                   ),
-                  const Icon(
+                  Icon(
                     Icons.notifications_none,
                     color: Color(0xFF88A63C),
                   ),
                 ],
               ),
 
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
 
-              const Text(
+              Text(
                 'Add Photo and note here',
                 style: TextStyle(
                   fontSize: 18,
@@ -83,7 +83,7 @@ class _AddPlantNoteScreenState extends State<AddPlantNoteScreen> {
                 ),
               ),
 
-              const SizedBox(height: 20),
+              SizedBox(height: 20),
 
               /// Card
               Container(
@@ -133,7 +133,7 @@ class _AddPlantNoteScreenState extends State<AddPlantNoteScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: 14),
+                    SizedBox(height: 14),
 
                     /// Note field
                     TextField(
@@ -154,7 +154,7 @@ class _AddPlantNoteScreenState extends State<AddPlantNoteScreen> {
                 ),
               ),
 
-              const Spacer(),
+              Spacer(),
 
               /// Done button
               SizedBox(
@@ -167,11 +167,11 @@ class _AddPlantNoteScreenState extends State<AddPlantNoteScreen> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                   ),
-                  child: const Text('Done'),
+                  child: Text('Done'),
                 ),
               ),
 
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
             ],
           ),
         ),

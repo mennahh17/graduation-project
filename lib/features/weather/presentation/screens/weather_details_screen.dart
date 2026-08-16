@@ -23,18 +23,21 @@ class _WeatherDetailsScreenState extends State<WeatherDetailsScreen> {
   }
 
   Future<void> fetchWeatherData() async {
-    final service = WeatherService();
-
-    final currentWeather = await service.getWeather("Cairo");
-    final forecastData = await service.getForecast("Cairo");
-
-    if (!mounted) return;
-
-    setState(() {
-      weather = currentWeather;
-      forecast = forecastData;
-      isLoading = false;
-    });
+    try {
+      final service = WeatherService();
+      final city = await service.getCityFromLocation();
+      final currentWeather = await service.getWeather(city);
+      final forecastData = await service.getForecast(city);
+      if (!mounted) return;
+      setState(() {
+        weather = currentWeather;
+        forecast = forecastData;
+        isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => isLoading = false);
+    }
   }
 
   IconData getWeatherIcon(String description) {
@@ -88,6 +91,19 @@ class _WeatherDetailsScreenState extends State<WeatherDetailsScreen> {
     return alerts;
   }
 
+  String getSeasonalTip() {
+    final month = DateTime.now().month;
+    if (month >= 12 || month <= 2) {
+      return '❄️ Winter: Reduce watering frequency. Move sensitive plants indoors. Watch for frost damage.';
+    } else if (month <= 5) {
+      return '🌸 Spring: Great time to repot and fertilize! Increase watering as temperatures rise.';
+    } else if (month <= 8) {
+      return '☀️ Summer: Water early morning to avoid evaporation. Shade seedlings from intense midday sun.';
+    } else {
+      return '🍂 Autumn: Start reducing fertilizing. Prepare plants for cooler temperatures ahead.';
+    }
+  }
+
   String getPlantTip(WeatherModel weather) {
     if (weather.temperature >= 35) {
       return 'Today is very hot. Seedlings may dry quickly, so keep them away from direct sunlight and water early morning.';
@@ -105,7 +121,8 @@ class _WeatherDetailsScreenState extends State<WeatherDetailsScreen> {
   }
 
   List<ForecastModel> getHourlyForecast() {
-    return forecast.take(8).toList();
+    // Return all data points for the next 48 hours (16 × 3h intervals)
+    return forecast.take(16).toList();
   }
 
   List<ForecastModel> getDailyForecast() {
@@ -141,20 +158,20 @@ class _WeatherDetailsScreenState extends State<WeatherDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5EEDB),
+      backgroundColor: const Color(0xFFF2F7EE),
       body: SafeArea(
         child: isLoading
-            ? const Center(
+            ? Center(
                 child: CircularProgressIndicator(
-                  color: Color(0xFF88A63C),
+                  color: const Color(0xFF52B788),
                 ),
               )
             : weather == null
-                ? const Center(
+                ? Center(
                     child: Text(
                       'Failed to load weather',
                       style: TextStyle(
-                        color: Color(0xFF6F8F2C),
+                        color: Color(0xFF2D6A4F),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -164,6 +181,7 @@ class _WeatherDetailsScreenState extends State<WeatherDetailsScreen> {
                     icon: getWeatherIcon(weather!.description),
                     alerts: getAlerts(weather!),
                     plantTip: getPlantTip(weather!),
+                    seasonalTip: getSeasonalTip(),
                     hourlyForecast: getHourlyForecast(),
                     dailyForecast: getDailyForecast(),
                     allForecast: forecast,
@@ -181,6 +199,7 @@ class _WeatherDetailsContent extends StatelessWidget {
   final IconData icon;
   final List<_WeatherAlert> alerts;
   final String plantTip;
+  final String seasonalTip;
   final List<ForecastModel> hourlyForecast;
   final List<ForecastModel> dailyForecast;
   final List<ForecastModel> allForecast;
@@ -193,6 +212,7 @@ class _WeatherDetailsContent extends StatelessWidget {
     required this.icon,
     required this.alerts,
     required this.plantTip,
+    required this.seasonalTip,
     required this.hourlyForecast,
     required this.dailyForecast,
     required this.allForecast,
@@ -212,8 +232,8 @@ class _WeatherDetailsContent extends StatelessWidget {
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  Color(0xFF97B647),
-                  Color(0xFF6F8F2C),
+                  Color(0xFF2D6A4F),
+                  Color(0xFF52B788),
                 ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
@@ -227,15 +247,24 @@ class _WeatherDetailsContent extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      splashRadius: 22,
-                      icon: const Icon(
-                        Icons.arrow_back_ios_new,
-                        color: Colors.white,
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        splashRadius: 22,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: Icon(
+                          Icons.arrow_back_ios_new,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Weather Details',
                         textAlign: TextAlign.center,
@@ -246,25 +275,25 @@ class _WeatherDetailsContent extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 48),
+                    SizedBox(width: 48),
                   ],
                 ),
-                const SizedBox(height: 18),
+                SizedBox(height: 18),
                 Icon(
                   icon,
                   size: 92,
                   color: Colors.white,
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: 12),
                 Text(
                   weather.cityName,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Colors.white,
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: 6),
                 Text(
                   weather.description,
                   style: TextStyle(
@@ -272,10 +301,10 @@ class _WeatherDetailsContent extends StatelessWidget {
                     fontSize: 16,
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 Text(
                   '${weather.temperature.toStringAsFixed(1)}°C',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Colors.white,
                     fontSize: 58,
                     fontWeight: FontWeight.w900,
@@ -298,7 +327,7 @@ class _WeatherDetailsContent extends StatelessWidget {
                         value: '${weather.humidity}%',
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    SizedBox(width: 12),
                     Expanded(
                       child: _InfoBox(
                         icon: Icons.air,
@@ -309,24 +338,52 @@ class _WeatherDetailsContent extends StatelessWidget {
                   ],
                 ),
 
-                const SizedBox(height: 18),
+                SizedBox(height: 18),
 
                 _PlantTipCard(tip: plantTip),
 
-                const SizedBox(height: 20),
+                SizedBox(height: 12),
+
+                // ── Seasonal tip ─────────────────────────────────────
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: const Color(0xFFD8F3DC)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.calendar_month_rounded,
+                          color: Color(0xFF52B788), size: 28),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text(seasonalTip,
+                            style: TextStyle(
+                                color: Color(0xFF2D6A4F),
+                                fontSize: 13,
+                                height: 1.45,
+                                fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ),
+                ),
+
+                SizedBox(height: 20),
 
                 const _SectionTitle(title: 'Hourly Forecast'),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 _HourlyForecastList(
                   hourlyForecast: hourlyForecast,
                   getWeatherIcon: getWeatherIcon,
                   formatHour: formatHour,
                 ),
 
-                const SizedBox(height: 20),
+                SizedBox(height: 20),
 
                 const _SectionTitle(title: 'Next 5 Days'),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 _DailyForecastList(
                   dailyForecast: dailyForecast,
                   allForecast: allForecast,
@@ -334,19 +391,19 @@ class _WeatherDetailsContent extends StatelessWidget {
                   formatDay: formatDay,
                 ),
 
-                const SizedBox(height: 20),
+                SizedBox(height: 20),
 
                 if (alerts.isNotEmpty) ...[
                   const _SectionTitle(title: 'Weather Alerts 🚨'),
-                  const SizedBox(height: 10),
+                  SizedBox(height: 10),
                   ...alerts.map((alert) => _AlertCard(alert: alert)),
                 ] else
                   const _NoAlertCard(),
 
-                const SizedBox(height: 20),
+                SizedBox(height: 20),
 
                 const _SectionTitle(title: 'Today Care Plan'),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 const _CarePlanCard(),
               ],
             ),
@@ -375,45 +432,70 @@ class _HourlyForecastList extends StatelessWidget {
     }
 
     return SizedBox(
-      height: 132,
+      height: 148,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 2),
         itemCount: hourlyForecast.length,
-        separatorBuilder: (context, index) => const SizedBox(width: 10),
+        separatorBuilder: (context, index) => SizedBox(width: 8),
         itemBuilder: (context, index) {
           final item = hourlyForecast[index];
+          final isNow = index == 0;
 
-          return Container(
-            width: 82,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: 76,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.78),
+              color: isNow ? const Color(0xFF2D6A4F) : Colors.white,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: const Color(0xFFD9E3B8)),
+              border: Border.all(
+                color: isNow ? const Color(0xFF2D6A4F) : const Color(0xFFD8F3DC),
+              ),
+              boxShadow: isNow
+                  ? [BoxShadow(color: const Color(0xFF2D6A4F).withOpacity(0.3), blurRadius: 8, offset: const Offset(0, 3))]
+                  : null,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  formatHour(item.dateTime),
-                  style: const TextStyle(
-                    color: Color(0xFF6F8F2C),
-                    fontSize: 12,
+                  isNow ? 'Now' : formatHour(item.dateTime),
+                  style: TextStyle(
+                    color: isNow ? Colors.white : const Color(0xFF2D6A4F),
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 Icon(
                   getWeatherIcon(item.description),
-                  color: const Color(0xFF88A63C),
-                  size: 28,
+                  color: isNow ? Colors.white : const Color(0xFF52B788),
+                  size: 26,
                 ),
                 Text(
                   '${item.temperature.toStringAsFixed(0)}°',
-                  style: const TextStyle(
-                    color: Color(0xFF6F8F2C),
-                    fontSize: 18,
+                  style: TextStyle(
+                    color: isNow ? Colors.white : const Color(0xFF2D6A4F),
+                    fontSize: 17,
                     fontWeight: FontWeight.w900,
                   ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.water_drop_outlined,
+                        size: 10,
+                        color: isNow ? Colors.white70 : const Color(0xFF52B788)),
+                    SizedBox(width: 2),
+                    Text(
+                      '${item.humidity}%',
+                      style: TextStyle(
+                        color: isNow ? Colors.white70 : const Color(0xFF52B788),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -467,9 +549,9 @@ class _DailyForecastList extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.78),
+              color: Colors.white,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFD9E3B8)),
+              border: Border.all(color: const Color(0xFFD8F3DC)),
             ),
             child: Row(
               children: [
@@ -477,8 +559,8 @@ class _DailyForecastList extends StatelessWidget {
                   width: 54,
                   child: Text(
                     formatDay(item.dateTime),
-                    style: const TextStyle(
-                      color: Color(0xFF6F8F2C),
+                    style: TextStyle(
+                      color: Color(0xFF2D6A4F),
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
                     ),
@@ -486,17 +568,17 @@ class _DailyForecastList extends StatelessWidget {
                 ),
                 Icon(
                   getWeatherIcon(item.description),
-                  color: const Color(0xFF88A63C),
+                  color: const Color(0xFF52B788),
                   size: 26,
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     item.description,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF6F8F2C),
+                    style: TextStyle(
+                      color: Color(0xFF2D6A4F),
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -504,14 +586,14 @@ class _DailyForecastList extends StatelessWidget {
                 ),
                 Text(
                   '${item.temperature.toStringAsFixed(0)}°C',
-                  style: const TextStyle(
-                    color: Color(0xFF6F8F2C),
+                  style: TextStyle(
+                    color: Color(0xFF2D6A4F),
                     fontSize: 16,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
-                const SizedBox(width: 8),
-                const Icon(
+                SizedBox(width: 8),
+                Icon(
                   Icons.arrow_forward_ios_rounded,
                   color: Color(0xFF88A63C),
                   size: 14,
@@ -536,14 +618,14 @@ class _EmptyForecastCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.75),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFD9E3B8)),
+        border: Border.all(color: const Color(0xFFD8F3DC)),
       ),
       child: Text(
         text,
-        style: const TextStyle(
-          color: Color(0xFF6F8F2C),
+        style: TextStyle(
+          color: Color(0xFF2D6A4F),
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -567,26 +649,26 @@ class _InfoBox extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.75),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFD9E3B8)),
+        border: Border.all(color: const Color(0xFFD8F3DC)),
       ),
       child: Column(
         children: [
-          Icon(icon, color: const Color(0xFF88A63C), size: 28),
-          const SizedBox(height: 8),
+          Icon(icon, color: const Color(0xFF52B788), size: 28),
+          SizedBox(height: 8),
           Text(
             title,
-            style: const TextStyle(
-              color: Color(0xFF6F8F2C),
+            style: TextStyle(
+              color: Color(0xFF2D6A4F),
               fontSize: 13,
             ),
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: 4),
           Text(
             value,
-            style: const TextStyle(
-              color: Color(0xFF6F8F2C),
+            style: TextStyle(
+              color: Color(0xFF2D6A4F),
               fontSize: 17,
               fontWeight: FontWeight.w800,
             ),
@@ -613,17 +695,17 @@ class _PlantTipCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.eco_outlined,
-            color: Color(0xFF6F8F2C),
+            color: Color(0xFF2D6A4F),
             size: 34,
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: 12),
           Expanded(
             child: Text(
               tip,
-              style: const TextStyle(
-                color: Color(0xFF6F8F2C),
+              style: TextStyle(
+                color: Color(0xFF2D6A4F),
                 fontSize: 14,
                 height: 1.4,
                 fontWeight: FontWeight.w600,
@@ -655,23 +737,23 @@ class _AlertCard extends StatelessWidget {
       child: Row(
         children: [
           Icon(alert.icon, color: const Color(0xFFB7791F), size: 30),
-          const SizedBox(width: 12),
+          SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   alert.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Color(0xFF8A5A12),
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: 4),
                 Text(
                   alert.message,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Color(0xFF8A5A12),
                     fontSize: 13,
                     height: 1.35,
@@ -695,11 +777,11 @@ class _NoAlertCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.75),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFD9E3B8)),
+        border: Border.all(color: const Color(0xFFD8F3DC)),
       ),
-      child: const Row(
+      child: Row(
         children: [
           Icon(
             Icons.check_circle_outline,
@@ -711,7 +793,7 @@ class _NoAlertCard extends StatelessWidget {
             child: Text(
               'No weather alerts right now. Conditions are safe for your seedlings.',
               style: TextStyle(
-                color: Color(0xFF6F8F2C),
+                color: Color(0xFF2D6A4F),
                 fontSize: 14,
                 height: 1.4,
                 fontWeight: FontWeight.w600,
@@ -733,11 +815,11 @@ class _CarePlanCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.75),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFD9E3B8)),
+        border: Border.all(color: const Color(0xFFD8F3DC)),
       ),
-      child: const Column(
+      child: Column(
         children: [
           _CarePlanItem(
             icon: Icons.water_drop_outlined,
@@ -772,13 +854,13 @@ class _CarePlanItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: const Color(0xFF88A63C), size: 22),
-        const SizedBox(width: 10),
+        Icon(icon, color: const Color(0xFF52B788), size: 22),
+        SizedBox(width: 10),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(
-              color: Color(0xFF6F8F2C),
+            style: TextStyle(
+              color: Color(0xFF2D6A4F),
               fontSize: 13,
               height: 1.35,
               fontWeight: FontWeight.w600,
@@ -801,9 +883,9 @@ class _SectionTitle extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: Text(
         title,
-        style: const TextStyle(
-          color: Color(0xFF88A63C),
-          fontSize: 20,
+        style: TextStyle(
+          color: Color(0xFF1B3A2D),
+          fontSize: 18,
           fontWeight: FontWeight.w800,
         ),
       ),

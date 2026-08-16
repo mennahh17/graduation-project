@@ -3,7 +3,7 @@ import 'package:grad_project/features/account/presentation/screens/account_scree
 import 'package:grad_project/features/auth/presentation/screens/sign_in_screen.dart';
 import 'package:grad_project/features/community/presentation/screens/chat_list_screen.dart';
 import 'package:grad_project/features/community/presentation/screens/exchange_list_screen.dart';
-import 'package:grad_project/features/home/presentation/screens/home_screen.dart';
+import 'package:grad_project/features/home/presentation/screens/main_navigation_screen.dart';
 import 'package:grad_project/features/search/presentation/screens/search_screen.dart';
 import 'package:grad_project/features/more/presentation/screens/edit_profile_screen.dart';
 import 'package:grad_project/features/more/presentation/screens/about_screen.dart';
@@ -12,11 +12,13 @@ import 'package:grad_project/features/more/presentation/screens/contact_us_scree
 class CustomAppDrawer extends StatelessWidget {
   final String userName;
   final String currentRoute;
+  final VoidCallback? onProfileUpdated;
 
   const CustomAppDrawer({
     super.key,
     required this.userName,
     required this.currentRoute,
+    this.onProfileUpdated,
   });
 
   void _goToPage(BuildContext context, String route) {
@@ -28,7 +30,7 @@ class CustomAppDrawer extends StatelessWidget {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (context) => HomeScreen(userName: userName),
+          builder: (context) => MainNavigationScreen(userName: userName),
         ),
       );
     } else if (route == 'search') {
@@ -82,14 +84,15 @@ class CustomAppDrawer extends StatelessWidget {
     );
   }
 
-  void _openEditProfile(BuildContext context) {
+  void _openEditProfile(BuildContext context) async {
     Navigator.pop(context);
-    Navigator.push(
+    final updated = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => const EditProfileScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const EditProfileScreen()),
     );
+    if (updated == true) {
+      onProfileUpdated?.call();
+    }
   }
 
   void _showLogoutDialog(BuildContext context) {
@@ -101,14 +104,14 @@ class CustomAppDrawer extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
-          title: const Text(
+          title: Text(
             'Logout',
             style: TextStyle(
               color: Color(0xFF88A63C),
               fontWeight: FontWeight.bold,
             ),
           ),
-          content: const Text(
+          content: Text(
             'Are you sure you want to log out?',
             style: TextStyle(
               color: Color(0xFF6F8F2C),
@@ -120,7 +123,7 @@ class CustomAppDrawer extends StatelessWidget {
               onPressed: () {
                 Navigator.pop(dialogContext);
               },
-              child: const Text(
+              child: Text(
                 'No',
                 style: TextStyle(
                   color: Color(0xFF88A63C),
@@ -146,7 +149,7 @@ class CustomAppDrawer extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: const Text('Yes'),
+              child: Text('Yes'),
             ),
           ],
         );
@@ -170,63 +173,63 @@ class CustomAppDrawer extends StatelessWidget {
                   onPressed: () {
                     Navigator.pop(context);
                   },
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.close,
                     color: Colors.white,
                     size: 30,
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
 
               DrawerMenuButton(
                 text: 'Home',
                 onTap: () => _goToPage(context, 'home'),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
 
               DrawerMenuButton(
                 text: 'Search',
                 onTap: () => _goToPage(context, 'search'),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
 
               DrawerMenuButton(
                 text: 'Account',
                 onTap: () => _goToPage(context, 'account'),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
 
               DrawerMenuButton(
                 text: 'Exchange',
                 onTap: () => _goToPage(context, 'exchange'),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
 
               DrawerMenuButton(
                 text: 'Chats',
                 onTap: () => _goToPage(context, 'chats'),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
 
               DrawerMenuButton(
                 text: 'About',
                 onTap: () => _openAbout(context),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
 
               DrawerMenuButton(
                 text: 'Contact us',
                 onTap: () => _openContactUs(context),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
 
               DrawerMenuButton(
                 text: 'Edit Profile',
                 onTap: () => _openEditProfile(context),
               ),
 
-              const Spacer(),
+              Spacer(),
 
               SizedBox(
                 width: 170,
@@ -235,8 +238,8 @@ class CustomAppDrawer extends StatelessWidget {
                   onPressed: () {
                     _showLogoutDialog(context);
                   },
-                  icon: const Icon(Icons.logout, size: 18),
-                  label: const Text(
+                  icon: Icon(Icons.logout, size: 18),
+                  label: Text(
                     'Logout',
                     style: TextStyle(
                       fontSize: 16,
@@ -254,7 +257,7 @@ class CustomAppDrawer extends StatelessWidget {
                 ),
               ),
 
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
             ],
           ),
         ),
@@ -290,7 +293,7 @@ class DrawerMenuButton extends StatelessWidget {
         ),
         child: Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w500,
           ),

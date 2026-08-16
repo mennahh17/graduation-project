@@ -1,37 +1,40 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class GrowthTrackingItemModel {
   final String id;
   final String plantId;
-  final String imagePath;
+  final String imagePath; // local path (temporary, not stored in Firestore)
+  final String imageUrl;  // Cloudinary URL
   final String note;
   final DateTime createdAt;
 
   GrowthTrackingItemModel({
     required this.id,
     required this.plantId,
-    required this.imagePath,
+    this.imagePath = '',
+    this.imageUrl = '',
     required this.note,
     required this.createdAt,
   });
 
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'plantId': plantId,
-      'imagePath': imagePath,
-      'note': note,
-      'createdAt': createdAt.toIso8601String(),
-    };
-  }
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'plant_id': plantId,
+    'image_url': imageUrl,
+    'note': note,
+    'created_at': createdAt.toIso8601String(),
+  };
 
-  factory GrowthTrackingItemModel.fromJson(Map<String, dynamic> json) {
-    return GrowthTrackingItemModel(
-      id: json['id'] ?? '',
-      plantId: json['plantId'] ?? '',
-      imagePath: json['imagePath'] ?? '',
-      note: json['note'] ?? '',
-      createdAt: json['createdAt'] == null
-          ? DateTime.now()
-          : DateTime.parse(json['createdAt']),
-    );
-  }
+  factory GrowthTrackingItemModel.fromJson(Map<String, dynamic> json) =>
+      GrowthTrackingItemModel(
+        id: json['id'] ?? '',
+        plantId: json['plant_id'] ?? '',
+        imageUrl: json['image_url'] ?? '',
+        note: json['note'] ?? '',
+        createdAt: json['created_at'] == null
+            ? DateTime.now()
+            : json['created_at'] is Timestamp
+                ? (json['created_at'] as Timestamp).toDate()
+                : DateTime.parse(json['created_at']),
+      );
 }

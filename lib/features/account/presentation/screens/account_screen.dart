@@ -1,1392 +1,548 @@
 import 'dart:io';
-
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:grad_project/core/theme/app_theme.dart';
+import 'package:grad_project/features/home/data/services/plant_service.dart';
+import 'package:grad_project/features/home/data/models/plant_model.dart';
+import 'package:grad_project/features/home/presentation/screens/plant_details_screen.dart';
+import 'package:grad_project/features/home/presentation/screens/diagnosis_history_screen.dart';
+import 'package:grad_project/features/notifications/presentation/screens/notifications_screen.dart';
+import 'package:grad_project/features/more/presentation/screens/edit_profile_screen.dart';
+import 'package:grad_project/features/auth/presentation/screens/sign_in_screen.dart';
 import 'package:grad_project/features/account/presentation/screens/followers_screen.dart';
 import 'package:grad_project/features/account/presentation/screens/friends_screen.dart';
-import 'package:grad_project/features/home/presentation/widgets/custom_app_drawer.dart';
-import 'package:grad_project/features/notifications/presentation/screens/notifications_screen.dart';
-
-enum AccountTab { posts, plants }
+import 'package:grad_project/features/community/data/services/user_service.dart';
+import 'package:grad_project/features/more/presentation/screens/about_screen.dart';
+import 'package:grad_project/core/providers/theme_provider.dart';
 
 class AccountScreen extends StatefulWidget {
   final String userName;
-
-  const AccountScreen({
-    super.key,
-    required this.userName,
-  });
+  const AccountScreen({super.key, required this.userName});
 
   @override
   State<AccountScreen> createState() => _AccountScreenState();
 }
 
 class _AccountScreenState extends State<AccountScreen> {
-  AccountTab selectedTab = AccountTab.posts;
-
-  int followersCount = 0;
-  int friendsCount = 0;
-
   String displayName = '';
+  String email = '';
   String? profileImagePath;
-
-  final List<PlantItem> plants = [];
-  final List<UserPost> posts = [];
+  final PlantService _plantService = PlantService();
 
   @override
   void initState() {
     super.initState();
-    _loadProfileData();
+    _loadProfile();
   }
 
-  Future<void> _loadProfileData() async {
+  String _key(String k) {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'guest';
+    return '${uid}_$k';
+  }
+
+  Future<void> _loadProfile() async {
     final prefs = await SharedPreferences.getInstance();
-
+    final user = FirebaseAuth.instance.currentUser;
+    if (!mounted) return;
     setState(() {
-      final savedFullName = prefs.getString('profile_full_name');
-      final savedUsername = prefs.getString('profile_username');
-
-      displayName =
-          (savedUsername != null && savedUsername.trim().isNotEmpty)
-              ? savedUsername.trim()
-              : (savedFullName != null && savedFullName.trim().isNotEmpty)
-                  ? savedFullName.trim()
-                  : widget.userName;
-
-      profileImagePath = prefs.getString('profile_image_path');
+      displayName = prefs.getString(_key('profile_username')) ??
+          prefs.getString(_key('profile_full_name')) ??
+          widget.userName;
+      email = user?.email ?? '';
+      profileImagePath = prefs.getString(_key('profile_image_path'));
     });
   }
 
-  void _openNotifications() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const NotificationsScreen(),
-      ),
-    );
-  }
-
-  void _switchTab(AccountTab tab) {
-    setState(() {
-      selectedTab = tab;
-    });
-  }
-
-  Future<void> _openAddPostScreen() async {
-    final UserPost? newPost = await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => AddPostScreen(userName: displayName),
-      ),
-    );
-
-    if (newPost != null) {
-      setState(() {
-        posts.insert(0, newPost);
-        selectedTab = AccountTab.posts;
-      });
+  Future<void> _pickProfileImage() async {
+    final picker = ImagePicker();
+    final XFile? file = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+    if (file != null) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_key('profile_image_path'), file.path);
+      if (mounted) setState(() => profileImagePath = file.path);
     }
   }
 
-  Future<void> _openAddPlantScreen() async {
-    final PlantItem? newPlant = await Navigator.push(
+  Future<void> _signOut() async {
+    final confirmed = await _showSignOutDialog();
+    if (!confirmed || !mounted) return;
+    await FirebaseAuth.instance.signOut();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(
-        builder: (context) => const AddPlantNoteScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const SignInScreen()),
+      (_) => false,
     );
-
-    if (newPlant != null) {
-      setState(() {
-        plants.insert(0, newPlant);
-        selectedTab = AccountTab.plants;
-      });
-    }
   }
 
-  void _toggleLike(int index) {
-    setState(() {
-      posts[index].isLiked = !posts[index].isLiked;
-      if (posts[index].isLiked) {
-        posts[index].likesCount++;
-      } else {
-        if (posts[index].likesCount > 0) {
-          posts[index].likesCount--;
-        }
-      }
-    });
-  }
-
-  void _openCommentsSheet(int index) {
-    final TextEditingController commentController = TextEditingController();
-
-    showModalBottomSheet(
+  Future<bool> _showSignOutDialog() async {
+    return await showGeneralDialog<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFFF5EEDB),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Center(
-                    child: SizedBox(
-                      width: 50,
-                      child: Divider(
-                        thickness: 4,
-                        color: Color(0xFFB9B09F),
-                      ),
-                    ),
+      barrierDismissible: true,
+      barrierLabel: 'Sign out',
+      barrierColor: Colors.black.withOpacity(0.5),
+      transitionDuration: const Duration(milliseconds: 300),
+      pageBuilder: (_, __, ___) => const SizedBox.shrink(),
+      transitionBuilder: (ctx, anim, _, __) {
+        final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutBack);
+        return ScaleTransition(
+          scale: Tween<double>(begin: 0.85, end: 1.0).animate(curved),
+          child: FadeTransition(
+            opacity: anim,
+            child: Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 32),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: Container(
+                  padding: const EdgeInsets.all(28),
+                  decoration: BoxDecoration(
+                    color: context.appCard,
+                    borderRadius: BorderRadius.circular(28),
                   ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Comments',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF6F8F2C),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (posts[index].comments.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 14),
-                      child: Text(
-                        'No comments yet.',
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: Color(0xFF8F8677),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Icon
+                      Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: kDanger.withOpacity(0.1),
+                          shape: BoxShape.circle,
                         ),
+                        child: const Icon(Icons.logout_rounded,
+                            color: kDanger, size: 32),
                       ),
-                    )
-                  else
-                    SizedBox(
-                      height: 220,
-                      child: ListView.separated(
-                        itemCount: posts[index].comments.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (context, commentIndex) {
-                          return Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Text(
-                              posts[index].comments[commentIndex],
-                              style: const TextStyle(
-                                fontSize: 14,
-                                color: Color(0xFF4A4A4A),
+                      const SizedBox(height: 18),
+                      Text('Sign Out?',
+                          style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: context.appTextDark)),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Are you sure you want to sign out\nof your account?',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: context.appTextGrey,
+                            fontSize: 14,
+                            height: 1.5),
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => Navigator.pop(ctx, false),
+                              child: Container(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                                decoration: BoxDecoration(
+                                  color: context.appLightGreen,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Center(
+                                  child: Text('Cancel',
+                                      style: TextStyle(
+                                          color: kDarkGreen,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 15)),
+                                ),
                               ),
                             ),
-                          );
-                        },
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => Navigator.pop(ctx, true),
+                              child: Container(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                                decoration: BoxDecoration(
+                                  color: kDanger,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: const Center(
+                                  child: Text('Sign Out',
+                                      style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 15)),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: commentController,
-                    maxLines: 2,
-                    decoration: InputDecoration(
-                      hintText: 'Write a comment...',
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        final text = commentController.text.trim();
-                        if (text.isEmpty) return;
-
-                        setState(() {
-                          posts[index].comments.add(text);
-                        });
-
-                        setModalState(() {});
-                        commentController.clear();
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF97B647),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: const Text(
-                        'Add Comment',
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            );
-          },
+            ),
+          ),
         );
       },
-    ).whenComplete(() {
-      commentController.dispose();
-    });
-  }
-
-  Widget _buildHeader() {
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Builder(
-              builder: (context) {
-                return IconButton(
-                  onPressed: () {
-                    Scaffold.of(context).openDrawer();
-                  },
-                  icon: const Icon(
-                    Icons.menu,
-                    color: Colors.white,
-                    size: 30,
-                  ),
-                );
-              },
-            ),
-            IconButton(
-              onPressed: _openNotifications,
-              icon: const Icon(
-                Icons.notifications_none,
-                color: Colors.white,
-                size: 28,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '@$displayName',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 28,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 22),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            CircleAvatar(
-              radius: 34,
-              backgroundColor: const Color(0xFFF5EEDB),
-              backgroundImage: profileImagePath != null &&
-                      profileImagePath!.trim().isNotEmpty
-                  ? FileImage(File(profileImagePath!))
-                  : null,
-              child: profileImagePath == null || profileImagePath!.trim().isEmpty
-                  ? const Icon(
-                      Icons.person,
-                      size: 36,
-                      color: Color(0xFF97B647),
-                    )
-                  : null,
-            ),
-            const SizedBox(width: 22),
-            Expanded(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  _StatItem(
-                    title: 'Posts',
-                    value: posts.length.toString(),
-                  ),
-                  _StatItem(
-                    title: 'Followers',
-                    value: followersCount.toString(),
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const FollowersScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                  _StatItem(
-                    title: 'Friends',
-                    value: friendsCount.toString(),
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const FriendsScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            _TabButton(
-              title: 'Posts',
-              isSelected: selectedTab == AccountTab.posts,
-              onTap: () => _switchTab(AccountTab.posts),
-            ),
-            _TabButton(
-              title: 'Plants',
-              isSelected: selectedTab == AccountTab.plants,
-              onTap: () => _switchTab(AccountTab.plants),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-      ],
-    );
-  }
-
-  Widget _buildPostsView() {
-    return Column(
-      children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: SizedBox(
-            width: 130,
-            height: 44,
-            child: ElevatedButton.icon(
-              onPressed: _openAddPostScreen,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFF5EEDB),
-                foregroundColor: const Color(0xFF97B647),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              icon: const Icon(Icons.add),
-              label: const Text(
-                'Add Post',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        if (posts.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
-            decoration: BoxDecoration(
-              color: const Color(0xFF8FAE42),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white70),
-            ),
-            child: Column(
-              children: [
-                const Icon(
-                  Icons.post_add_outlined,
-                  size: 60,
-                  color: Colors.white,
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'No posts yet',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Press Add Post to create your first post.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 15,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: 140,
-                  height: 44,
-                  child: ElevatedButton.icon(
-                    onPressed: _openAddPostScreen,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFF5EEDB),
-                      foregroundColor: const Color(0xFF97B647),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    icon: const Icon(Icons.add),
-                    label: const Text(
-                      'Add Post',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          Column(
-            children: List.generate(
-              posts.length,
-              (index) => Padding(
-                padding: const EdgeInsets.only(bottom: 18),
-                child: _PostCard(
-                  post: posts[index],
-                  onLikeTap: () => _toggleLike(index),
-                  onCommentTap: () => _openCommentsSheet(index),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildPlantsView() {
-    return Column(
-      children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: GestureDetector(
-            onTap: _openAddPlantScreen,
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF5EEDB),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.add,
-                color: Color(0xFF97B647),
-                size: 24,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        if (plants.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 30),
-            decoration: BoxDecoration(
-              color: const Color(0xFF8FAE42),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white70),
-            ),
-            child: const Column(
-              children: [
-                Icon(
-                  Icons.local_florist_outlined,
-                  size: 60,
-                  color: Colors.white,
-                ),
-                SizedBox(height: 14),
-                Text(
-                  'No plants yet',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(height: 10),
-                Text(
-                  'Press + to add your first plant.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 15,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          GridView.builder(
-            itemCount: plants.length,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 18,
-              mainAxisSpacing: 18,
-              childAspectRatio: 0.95,
-            ),
-            itemBuilder: (context, index) {
-              final plant = plants[index];
-
-              return Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF8FAE42),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white70),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.black12,
-                      blurRadius: 8,
-                      offset: Offset(0, 5),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    plant.imagePath != null
-                        ? ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: Image.file(
-                              File(plant.imagePath!),
-                              height: 70,
-                              width: 70,
-                              fit: BoxFit.cover,
-                            ),
-                          )
-                        : Container(
-                            height: 70,
-                            width: 70,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF5EEDB),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.local_florist,
-                              size: 34,
-                              color: Color(0xFF97B647),
-                            ),
-                          ),
-                    const SizedBox(height: 12),
-                    Text(
-                      plant.name,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-      ],
-    );
+    ) ?? false;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF97B647),
-      drawer: CustomAppDrawer(
-        userName: displayName.isEmpty ? widget.userName : displayName,
-        currentRoute: 'account',
-      ),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(),
-              if (selectedTab == AccountTab.posts)
-                _buildPostsView()
-              else
-                _buildPlantsView(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
-class AddPostScreen extends StatefulWidget {
-  final String userName;
-
-  const AddPostScreen({
-    super.key,
-    required this.userName,
-  });
-
-  @override
-  State<AddPostScreen> createState() => _AddPostScreenState();
-}
-
-class _AddPostScreenState extends State<AddPostScreen> {
-  final TextEditingController noteController = TextEditingController();
-  final ImagePicker picker = ImagePicker();
-
-  String? selectedImagePath;
-
-  @override
-  void dispose() {
-    noteController.dispose();
-    super.dispose();
-  }
-
-  void _openNotifications() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const NotificationsScreen(),
-      ),
-    );
-  }
-
-  Future<void> _pickImage() async {
-    final XFile? pickedFile = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-    );
-
-    if (pickedFile != null) {
-      setState(() {
-        selectedImagePath = pickedFile.path;
-      });
-    }
-  }
-
-  void _savePost() {
-    final note = noteController.text.trim();
-
-    if (note.isEmpty && selectedImagePath == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please add note or image'),
-        ),
-      );
-      return;
-    }
-
-    final post = UserPost(
-      userName: widget.userName,
-      text: note.isEmpty ? 'New post' : note,
-      imagePath: selectedImagePath,
-      plantName: '',
-      likesCount: 0,
-      comments: [],
-      isLiked: false,
-    );
-
-    Navigator.pop(context, post);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5EEDB),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new,
-                      color: Color(0xFF97B647),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: _openNotifications,
-                    icon: const Icon(
-                      Icons.notifications_none,
-                      color: Color(0xFF97B647),
-                      size: 28,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Create new post',
-                style: TextStyle(
-                  color: Color(0xFF97B647),
-                  fontSize: 27,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 24),
+              // ── Header with gradient ────────────────────────────────────
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF97B647),
-                  borderRadius: BorderRadius.circular(18),
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+                decoration: const BoxDecoration(
+                  gradient: kMainGradient,
+                  borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
                 ),
                 child: Column(
                   children: [
-                    Container(
-                      width: double.infinity,
-                      height: 260,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF5EEDB),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: const Color(0xFF8D5F2C),
-                          width: 1.2,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Profile', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+                        Row(
+                          children: [
+                            _HeaderIcon(icon: Icons.notifications_outlined,
+                                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen()))),
+                            SizedBox(width: 8),
+                            _HeaderIcon(icon: Icons.edit_outlined,
+                                onTap: () async {
+                                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const EditProfileScreen()));
+                                  _loadProfile();
+                                }),
+                          ],
                         ),
-                      ),
-                      child: selectedImagePath == null
-                          ? Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.cloud_upload_outlined,
-                                  size: 70,
-                                  color: Color(0xFF97B647),
-                                ),
-                                const SizedBox(height: 10),
-                                const Text(
-                                  'Upload photo',
-                                  style: TextStyle(
-                                    color: Color(0xFF97B647),
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                ElevatedButton(
-                                  onPressed: _pickImage,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF97B647),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    'Upload file',
-                                    style: TextStyle(color: Colors.white),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : ClipRRect(
-                              borderRadius: BorderRadius.circular(14),
-                              child: Image.file(
-                                File(selectedImagePath!),
-                                width: double.infinity,
-                                height: 260,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
+                      ],
                     ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: noteController,
-                      maxLines: 5,
-                      decoration: InputDecoration(
-                        hintText: 'Write your note...',
-                        filled: true,
-                        fillColor: const Color(0xFFF5EEDB),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 28),
-              Center(
-                child: SizedBox(
-                  width: 130,
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: _savePost,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF97B647),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text(
-                      'Done',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class AddPlantNoteScreen extends StatefulWidget {
-  const AddPlantNoteScreen({super.key});
-
-  @override
-  State<AddPlantNoteScreen> createState() => _AddPlantNoteScreenState();
-}
-
-class _AddPlantNoteScreenState extends State<AddPlantNoteScreen> {
-  final TextEditingController noteController = TextEditingController();
-  final ImagePicker picker = ImagePicker();
-
-  String? selectedImagePath;
-
-  @override
-  void dispose() {
-    noteController.dispose();
-    super.dispose();
-  }
-
-  void _openNotifications() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const NotificationsScreen(),
-      ),
-    );
-  }
-
-  Future<void> _pickImage() async {
-    final XFile? pickedFile = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-    );
-
-    if (pickedFile != null) {
-      setState(() {
-        selectedImagePath = pickedFile.path;
-      });
-    }
-  }
-
-  void _savePlant() {
-    final note = noteController.text.trim();
-
-    if (note.isEmpty && selectedImagePath == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please add photo or note'),
-        ),
-      );
-      return;
-    }
-
-    String plantName;
-    if (note.isNotEmpty) {
-      final words = note.split(' ');
-      plantName = words.take(2).join(' ');
-      if (plantName.length > 18) {
-        plantName = '${plantName.substring(0, 18)}...';
-      }
-    } else {
-      plantName = 'New Plant';
-    }
-
-    final plant = PlantItem(
-      name: plantName,
-      note: note,
-      imagePath: selectedImagePath,
-    );
-
-    Navigator.pop(context, plant);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5EEDB),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new,
-                      color: Color(0xFF97B647),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: _openNotifications,
-                    icon: const Icon(
-                      Icons.notifications_none,
-                      color: Color(0xFF97B647),
-                      size: 28,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Add Photo and note here',
-                style: TextStyle(
-                  color: Color(0xFF97B647),
-                  fontSize: 27,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 24),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF97B647),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
-                  children: [
-                    Container(
-                      width: double.infinity,
-                      height: 260,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF5EEDB),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: const Color(0xFF8D5F2C),
-                          width: 1.2,
-                        ),
-                      ),
-                      child: selectedImagePath == null
-                          ? Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.cloud_upload_outlined,
-                                  size: 70,
-                                  color: Color(0xFF97B647),
-                                ),
-                                const SizedBox(height: 10),
-                                const Text(
-                                  'Upload photo',
-                                  style: TextStyle(
-                                    color: Color(0xFF97B647),
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                ElevatedButton(
-                                  onPressed: _pickImage,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF97B647),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    'Upload file',
-                                    style: TextStyle(color: Colors.white),
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                const Text(
-                                  'only jpeg , png allowed',
-                                  style: TextStyle(
-                                    color: Color(0xFF8D5F2C),
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            )
-                          : ClipRRect(
-                              borderRadius: BorderRadius.circular(14),
-                              child: Image.file(
-                                File(selectedImagePath!),
-                                width: double.infinity,
-                                height: 260,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: noteController,
-                      maxLines: 5,
-                      decoration: InputDecoration(
-                        hintText: 'Write your note...',
-                        filled: true,
-                        fillColor: const Color(0xFFF5EEDB),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 28),
-              Center(
-                child: SizedBox(
-                  width: 130,
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: _savePlant,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF97B647),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text(
-                      'Done',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PostCard extends StatelessWidget {
-  final UserPost post;
-  final VoidCallback onLikeTap;
-  final VoidCallback onCommentTap;
-
-  const _PostCard({
-    required this.post,
-    required this.onLikeTap,
-    required this.onCommentTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: const Color(0xFF8FAE42),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white70),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black12,
-            blurRadius: 10,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                const CircleAvatar(
-                  radius: 24,
-                  backgroundColor: Color(0xFFF5EEDB),
-                  child: Icon(
-                    Icons.person,
-                    color: Color(0xFF97B647),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    post.userName,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            width: double.infinity,
-            height: 1,
-            color: Colors.white54,
-          ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (post.plantName.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      post.plantName,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                Text(
-                  post.text,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14.5,
-                    height: 1.5,
-                  ),
-                ),
-                if (post.imagePath != null) ...[
-                  const SizedBox(height: 14),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.file(
-                      File(post.imagePath!),
-                      width: double.infinity,
-                      height: 180,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          Container(
-            width: double.infinity,
-            height: 1,
-            color: Colors.white54,
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: onLikeTap,
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF7F9D39),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                    SizedBox(height: 20),
+                    // Avatar
+                    GestureDetector(
+                      onTap: _pickProfileImage,
+                      child: Stack(
                         children: [
-                          Icon(
-                            post.isLiked
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            color: Colors.white,
-                            size: 20,
+                          CircleAvatar(
+                            radius: 50,
+                            backgroundColor: Colors.white.withOpacity(0.3),
+                            backgroundImage: profileImagePath != null
+                                ? FileImage(File(profileImagePath!))
+                                : null,
+                            child: profileImagePath == null
+                                ? Icon(Icons.person_rounded, size: 52, color: Colors.white)
+                                : null,
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'React (${post.likesCount})',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
+                          Positioned(
+                            bottom: 2,
+                            right: 2,
+                            child: Container(
+                              padding: const EdgeInsets.all(5),
+                              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                              child: Icon(Icons.camera_alt_rounded, size: 14, color: kDarkGreen),
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ),
+                    SizedBox(height: 12),
+                    Text(displayName,
+                        style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                    SizedBox(height: 4),
+                    Text(email, style: TextStyle(color: Colors.white70, fontSize: 13)),
+                    SizedBox(height: 18),
+                    // Stats row
+                    StreamBuilder<UserModel?>(
+                      stream: UserService().getCurrentUserStream(),
+                      builder: (context, userSnap) {
+                        final userData = userSnap.data;
+                        final followers = userData?.followers.length ?? 0;
+                        final following = userData?.following.length ?? 0;
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            GestureDetector(
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FollowersScreen())),
+                              child: _StatItem(value: '$followers', label: 'Followers'),
+                            ),
+                            _divider(),
+                            GestureDetector(
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FriendsScreen())),
+                              child: _StatItem(value: '$following', label: 'Following'),
+                            ),
+                            _divider(),
+                            StreamBuilder<List<PlantModel>>(
+                              stream: _plantService.getUserPlantsStream(),
+                              builder: (_, snap) => _StatItem(value: '${(snap.data ?? []).length}', label: 'Plants'),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: InkWell(
-                    onTap: onCommentTap,
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF7F9D39),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.mode_comment_outlined,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Comment (${post.comments.length})',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
+              ),
+
+              SizedBox(height: 20),
+
+              // ── My Plants quick grid ────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('My Plants', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.appTextDark)),
+                        TextButton(
+                          onPressed: () {},
+                          child: Text('See all', style: TextStyle(color: kMedGreen)),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 10),
+                    StreamBuilder<List<PlantModel>>(
+                      stream: _plantService.getUserPlantsStream(),
+                      builder: (context, snapshot) {
+                        final plants = snapshot.data ?? [];
+                        if (plants.isEmpty) {
+                          return Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(color: kLightGreen, borderRadius: BorderRadius.circular(18)),
+                            child: Row(
+                              children: [
+                                Icon(Icons.local_florist_outlined, color: kMedGreen, size: 28),
+                                SizedBox(width: 12),
+                                Text('No plants yet', style: TextStyle(color: kDarkGreen, fontWeight: FontWeight.w600)),
+                              ],
+                            ),
+                          );
+                        }
+                        return SizedBox(
+                          height: 110,
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: plants.length,
+                            itemBuilder: (_, i) => Padding(
+                              padding: const EdgeInsets.only(right: 12),
+                              child: _MiniPlantCard(plant: plants[i]),
                             ),
                           ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
-                  ),
+
+                    SizedBox(height: 24),
+
+                    // ── Menu options ───────────────────────────────────────
+                    Text('Account', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.appTextDark)),
+                    SizedBox(height: 12),
+                    _MenuItem(icon: Icons.history_rounded, label: 'Diagnosis History', color: const Color(0xFFE8935A),
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DiagnosisHistoryScreen()))),
+                    _MenuItem(icon: Icons.edit_outlined, label: 'Edit Profile', color: kMedGreen,
+                        onTap: () async {
+                          await Navigator.push(context, MaterialPageRoute(builder: (_) => const EditProfileScreen()));
+                          _loadProfile();
+                        }),
+                    _MenuItem(icon: Icons.notifications_outlined, label: 'Notifications', color: const Color(0xFF9B59B6),
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen()))),
+                    _MenuItem(icon: Icons.info_outline_rounded, label: 'About App', color: const Color(0xFF3A9EDD),
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AboutScreen()))),
+                    // Dark mode toggle
+                    _DarkModeToggle(),
+                    SizedBox(height: 8),
+                    _MenuItem(icon: Icons.logout_rounded, label: 'Sign Out', color: kDanger,
+                        onTap: _signOut, isDestructive: true),
+                    SizedBox(height: 24),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeaderIcon extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  const _HeaderIcon({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(10)),
+        child: Icon(icon, color: Colors.white, size: 20),
       ),
     );
   }
 }
 
 class _StatItem extends StatelessWidget {
-  final String title;
   final String value;
-  final VoidCallback? onTap;
+  final String label;
+  const _StatItem({required this.value, required this.label});
 
-  const _StatItem({
-    required this.title,
-    required this.value,
-    this.onTap,
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(value, style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+        SizedBox(height: 2),
+        Text(label, style: TextStyle(color: Colors.white70, fontSize: 12)),
+      ],
+    );
+  }
+}
+
+Widget _divider() => Container(width: 1, height: 30, color: Colors.white30);
+
+class _MiniPlantCard extends StatelessWidget {
+  final PlantModel plant;
+  const _MiniPlantCard({required this.plant});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlantDetailsScreen(plant: plant))),
+      child: Container(
+        width: 90,
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16),
+            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.07), blurRadius: 8)]),
+        child: Column(
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                child: plant.imageUrl.isNotEmpty
+                    ? CachedNetworkImage(imageUrl: plant.imageUrl, fit: BoxFit.cover, width: double.infinity,
+                        errorWidget: (_, __, ___) => Container(color: kLightGreen,
+                            child: Icon(Icons.local_florist_outlined, color: kMedGreen)))
+                    : Container(color: kLightGreen,
+                        child: Icon(Icons.local_florist_outlined, color: kMedGreen)),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(6),
+              child: Text(plant.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: context.appTextDark)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  final bool isDestructive;
+
+  const _MenuItem({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+    this.isDestructive = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Column(
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: isDestructive ? const Color(0xFFFFF0F0) : context.appCard,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8)],
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(10)),
+              child: Icon(icon, color: color, size: 20),
+            ),
+            SizedBox(width: 14),
+            Expanded(child: Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600,
+                color: isDestructive ? kDanger : context.appTextDark))),
+            Icon(Icons.arrow_forward_ios_rounded, size: 14, color: isDestructive ? kDanger : Colors.grey),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DarkModeToggle extends StatefulWidget {
+  @override
+  State<_DarkModeToggle> createState() => _DarkModeToggleState();
+}
+
+class _DarkModeToggleState extends State<_DarkModeToggle> {
+  final _provider = ThemeProvider();
+
+  @override
+  void initState() {
+    super.initState();
+    _provider.addListener(() { if (mounted) setState(() {}); });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: context.appCard,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8)],
+      ),
+      child: Row(
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF3A3A5C).withOpacity(0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              _provider.isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+              color: const Color(0xFF3A3A5C),
+              size: 18,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-            ),
+          SizedBox(width: 14),
+          Expanded(
+            child: Text('Dark Mode',
+                style: TextStyle(fontWeight: FontWeight.w600, color: context.appTextDark, fontSize: 14)),
+          ),
+          Switch(
+            value: _provider.isDark,
+            onChanged: (_) => _provider.toggle(),
+            activeColor: kDarkGreen,
           ),
         ],
       ),
     );
   }
-}
-
-class _TabButton extends StatelessWidget {
-  final String title;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _TabButton({
-    required this.title,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 118,
-      height: 42,
-      child: ElevatedButton(
-        onPressed: onTap,
-        style: ElevatedButton.styleFrom(
-          backgroundColor:
-              isSelected ? const Color(0xFFF5EEDB) : Colors.transparent,
-          foregroundColor:
-              isSelected ? const Color(0xFF97B647) : Colors.white,
-          elevation: 0,
-          side: isSelected
-              ? BorderSide.none
-              : const BorderSide(color: Colors.white54),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            color: isSelected ? const Color(0xFF97B647) : Colors.white,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class PlantItem {
-  final String name;
-  final String note;
-  final String? imagePath;
-
-  PlantItem({
-    required this.name,
-    required this.note,
-    required this.imagePath,
-  });
-}
-
-class UserPost {
-  final String userName;
-  final String text;
-  final String? imagePath;
-  final String plantName;
-  int likesCount;
-  bool isLiked;
-  final List<String> comments;
-
-  UserPost({
-    required this.userName,
-    required this.text,
-    required this.imagePath,
-    required this.plantName,
-    required this.likesCount,
-    required this.comments,
-    required this.isLiked,
-  });
 }

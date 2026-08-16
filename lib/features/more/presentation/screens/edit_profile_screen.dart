@@ -1,10 +1,12 @@
 import 'dart:io';
-
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:country_code_picker/country_code_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:grad_project/features/notifications/presentation/screens/notifications_screen.dart';
+import 'package:grad_project/core/theme/app_theme.dart';
+import 'package:grad_project/core/widgets/app_notify.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -14,248 +16,313 @@ class EditProfileScreen extends StatefulWidget {
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  final ImagePicker picker = ImagePicker();
+  final _picker = ImagePicker();
+  final _fullNameCtrl = TextEditingController();
+  final _usernameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _genderCtrl = TextEditingController();
+  final _birthDateCtrl = TextEditingController();
 
-  final TextEditingController fullNameController = TextEditingController();
-  final TextEditingController usernameController = TextEditingController();
-  final TextEditingController phoneController = TextEditingController();
-  final TextEditingController genderController = TextEditingController();
-  final TextEditingController birthDateController = TextEditingController();
-
-  String? selectedImagePath;
-  String selectedPhoneCode = '+20';
-  String selectedCountryCode = 'EG';
-  String selectedCountryName = 'Egypt';
+  String? _imagePath;
+  String _phoneCode = '+20';
+  String _countryCode = 'EG';
+  String _countryName = 'Egypt';
+  bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    _loadProfileData();
+    _loadData();
   }
 
   @override
   void dispose() {
-    fullNameController.dispose();
-    usernameController.dispose();
-    phoneController.dispose();
-    genderController.dispose();
-    birthDateController.dispose();
+    _fullNameCtrl.dispose();
+    _usernameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _genderCtrl.dispose();
+    _birthDateCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _loadProfileData() async {
-    final prefs = await SharedPreferences.getInstance();
+  // Keys are prefixed with UID so each account has separate data
+  String _key(String k) {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'guest';
+    return '${uid}_$k';
+  }
 
+  Future<void> _loadData() async {
+    final p = await SharedPreferences.getInstance();
     setState(() {
-      fullNameController.text = prefs.getString('profile_full_name') ?? '';
-      usernameController.text = prefs.getString('profile_username') ?? '';
-      phoneController.text = prefs.getString('profile_phone') ?? '';
-      genderController.text = prefs.getString('profile_gender') ?? '';
-      birthDateController.text = prefs.getString('profile_birth_date') ?? '';
-
-      selectedCountryName = prefs.getString('profile_country') ?? 'Egypt';
-      selectedCountryCode = prefs.getString('profile_country_code') ?? 'EG';
-      selectedPhoneCode = prefs.getString('profile_phone_code') ?? '+20';
-
-      selectedImagePath = prefs.getString('profile_image_path');
+      _fullNameCtrl.text = p.getString(_key('profile_full_name')) ?? '';
+      _usernameCtrl.text = p.getString(_key('profile_username')) ?? '';
+      _phoneCtrl.text = p.getString(_key('profile_phone')) ?? '';
+      _genderCtrl.text = p.getString(_key('profile_gender')) ?? '';
+      _birthDateCtrl.text = p.getString(_key('profile_birth_date')) ?? '';
+      _countryName = p.getString(_key('profile_country')) ?? 'Egypt';
+      _countryCode = p.getString(_key('profile_country_code')) ?? 'EG';
+      _phoneCode = p.getString(_key('profile_phone_code')) ?? '+20';
+      _imagePath = p.getString(_key('profile_image_path'));
     });
   }
 
-  Future<void> _saveProfile() async {
-    final prefs = await SharedPreferences.getInstance();
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_key('profile_full_name'), _fullNameCtrl.text.trim());
+    await p.setString(_key('profile_username'), _usernameCtrl.text.trim());
+    await p.setString(_key('profile_phone'), _phoneCtrl.text.trim());
+    await p.setString(_key('profile_gender'), _genderCtrl.text.trim());
+    await p.setString(_key('profile_birth_date'), _birthDateCtrl.text.trim());
+    await p.setString(_key('profile_country'), _countryName);
+    await p.setString(_key('profile_country_code'), _countryCode);
+    await p.setString(_key('profile_phone_code'), _phoneCode);
+    if (_imagePath != null) await p.setString(_key('profile_image_path'), _imagePath!);
+    // Also sync full_name to Firestore so search stays up-to-date
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid != null) {
+        await FirebaseFirestore.instance.collection('users').doc(uid).set({
+          'full_name': _fullNameCtrl.text.trim(),
+          'updated_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+    } catch (_) {}
 
-    await prefs.setString('profile_full_name', fullNameController.text.trim());
-    await prefs.setString('profile_username', usernameController.text.trim());
-    await prefs.setString('profile_phone', phoneController.text.trim());
-    await prefs.setString('profile_gender', genderController.text.trim());
-    await prefs.setString('profile_birth_date', birthDateController.text.trim());
-
-    await prefs.setString('profile_country', selectedCountryName);
-    await prefs.setString('profile_country_code', selectedCountryCode);
-    await prefs.setString('profile_phone_code', selectedPhoneCode);
-
-    if (selectedImagePath != null) {
-      await prefs.setString('profile_image_path', selectedImagePath!);
-    }
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Profile saved successfully'),
-      ),
-    );
-
-    Navigator.pop(context, true);
-  }
-
-  Future<void> _pickProfileImage() async {
-    final XFile? pickedImage = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-    );
-
-    if (pickedImage != null) {
-      setState(() {
-        selectedImagePath = pickedImage.path;
-      });
+    if (mounted) {
+      setState(() => _saving = false);
+      AppNotify.success(context, 'Profile updated successfully!', title: 'Saved ✓');
+      await Future.delayed(const Duration(milliseconds: 700));
+      if (mounted) Navigator.pop(context, true);
     }
   }
 
-  void _openNotifications() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const NotificationsScreen(),
+  Future<void> _pickImage() async {
+    final f = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+    if (f != null && mounted) setState(() => _imagePath = f.path);
+  }
+
+  void _selectGender() {
+    showModalBottomSheet(
+      context: context, backgroundColor: Theme.of(context).cardColor,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(10))),
+            SizedBox(height: 16),
+            Text('Select Gender', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.appTextDark)),
+            SizedBox(height: 12),
+            _GenderTile(label: 'Male', icon: Icons.male_rounded, selected: _genderCtrl.text == 'Male',
+                onTap: () { setState(() => _genderCtrl.text = 'Male'); Navigator.pop(context); }),
+            SizedBox(height: 8),
+            _GenderTile(label: 'Female', icon: Icons.female_rounded, selected: _genderCtrl.text == 'Female',
+                onTap: () { setState(() => _genderCtrl.text = 'Female'); Navigator.pop(context); }),
+          ],
+        ),
       ),
     );
   }
 
   Future<void> _selectDate() async {
-    final DateTime? pickedDate = await showDatePicker(
+    final dt = await showDatePicker(
       context: context,
       firstDate: DateTime(1950),
       lastDate: DateTime.now(),
       initialDate: DateTime(2000),
-    );
-
-    if (pickedDate != null) {
-      setState(() {
-        birthDateController.text =
-            '${pickedDate.day}/${pickedDate.month}/${pickedDate.year}';
-      });
-    }
-  }
-
-  void _selectGender() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFFF5EEDB),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: const Text('Male'),
-                onTap: () {
-                  setState(() {
-                    genderController.text = 'Male';
-                  });
-                  Navigator.pop(context);
-                },
-              ),
-              ListTile(
-                title: const Text('Female'),
-                onTap: () {
-                  setState(() {
-                    genderController.text = 'Female';
-                  });
-                  Navigator.pop(context);
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildInputField({
-    required String hintText,
-    required TextEditingController controller,
-    bool readOnly = false,
-    VoidCallback? onTap,
-    TextInputType? keyboardType,
-    Widget? suffixIcon,
-  }) {
-    return Container(
-      height: 50,
-      margin: const EdgeInsets.only(bottom: 16),
-      child: TextField(
-        controller: controller,
-        readOnly: readOnly,
-        onTap: onTap,
-        keyboardType: keyboardType,
-        decoration: InputDecoration(
-          hintText: hintText,
-          hintStyle: const TextStyle(
-            color: Color(0xFFC9C9C9),
-            fontSize: 13,
-          ),
-          suffixIcon: suffixIcon,
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 18),
-          enabledBorder: const OutlineInputBorder(
-            borderRadius: BorderRadius.zero,
-            borderSide: BorderSide(
-              color: Color(0xFFD6D6D6),
-              width: 1,
-            ),
-          ),
-          focusedBorder: const OutlineInputBorder(
-            borderRadius: BorderRadius.zero,
-            borderSide: BorderSide(
-              color: Color(0xFF97B647),
-              width: 1.2,
-            ),
-          ),
-        ),
+      builder: (_, child) => Theme(
+        data: ThemeData.light().copyWith(colorScheme: const ColorScheme.light(primary: kDarkGreen)),
+        child: child!,
       ),
     );
+    if (dt != null) setState(() => _birthDateCtrl.text = '${dt.day}/${dt.month}/${dt.year}');
   }
 
-  Widget _buildPhoneField() {
-    return Container(
-      height: 50,
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(
-          color: const Color(0xFFD6D6D6),
-          width: 1,
-        ),
-      ),
-      child: Row(
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: Column(
         children: [
-          CountryCodePicker(
-            onChanged: (country) {
-              setState(() {
-                selectedPhoneCode = country.dialCode ?? '+20';
-                selectedCountryCode = country.code ?? 'EG';
-                selectedCountryName = country.name ?? 'Egypt';
-              });
-            },
-            initialSelection: selectedCountryCode,
-            favorite: const ['+20', 'EG'],
-            showCountryOnly: false,
-            showOnlyCountryWhenClosed: false,
-            showFlag: true,
-            showDropDownButton: true,
-            padding: EdgeInsets.zero,
-            textStyle: const TextStyle(
-              color: Color(0xFF97B647),
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+          // ── Header with avatar ─────────────────────────────────────────
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).viewPadding.top + 14, 20, 30),
+            decoration: const BoxDecoration(
+              gradient: kMainGradient,
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
+            ),
+            child: Stack(
+              children: [
+                Positioned(right: -20, top: -10,
+                    child: Icon(Icons.person_rounded, size: 160, color: Colors.white.withValues(alpha: 0.07))),
+                Column(
+                  children: [
+                    Row(
+                      children: [
+                        GestureDetector(
+                          onTap: () => Navigator.pop(context),
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(10)),
+                            child: Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 18),
+                          ),
+                        ),
+                        SizedBox(width: 14),
+                        Text('Edit Profile', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                    SizedBox(height: 24),
+                    // Avatar
+                    GestureDetector(
+                      onTap: _pickImage,
+                      child: Stack(
+                        children: [
+                          Container(
+                            width: 100, height: 100,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 3),
+                              color: Colors.white.withValues(alpha: 0.2),
+                            ),
+                            child: ClipOval(
+                              child: _imagePath != null
+                                  ? Image.file(File(_imagePath!), fit: BoxFit.cover)
+                                  : Icon(Icons.person_rounded, size: 60, color: Colors.white),
+                            ),
+                          ),
+                          Positioned(
+                            bottom: 2, right: 2,
+                            child: Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                              child: Icon(Icons.camera_alt_rounded, size: 16, color: kDarkGreen),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: 10),
+                    Text('Tap to change photo', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  ],
+                ),
+              ],
             ),
           ),
+
+          // ── Form ──────────────────────────────────────────────────────
           Expanded(
-            child: TextField(
-              controller: phoneController,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                hintText: 'Phone',
-                hintStyle: TextStyle(
-                  color: Color(0xFFC9C9C9),
-                  fontSize: 13,
-                ),
-                border: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(horizontal: 10),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _label('Full Name'),
+                  SizedBox(height: 8),
+                  _field(_fullNameCtrl, 'Enter your full name', icon: Icons.person_outline_rounded),
+                  SizedBox(height: 16),
+
+                  _label('Username'),
+                  SizedBox(height: 8),
+                  _field(_usernameCtrl, '@username', icon: Icons.alternate_email_rounded),
+                  SizedBox(height: 16),
+
+                  _label('Phone Number'),
+                  SizedBox(height: 8),
+                  _phoneField(),
+                  SizedBox(height: 16),
+
+                  _label('Country'),
+                  SizedBox(height: 8),
+                  _countryField(),
+                  SizedBox(height: 16),
+
+                  _label('Gender'),
+                  SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: _selectGender,
+                    child: Container(
+                      height: 52,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: kLightGreen, width: 1.2),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.wc_rounded, color: context.appTextGrey, size: 20),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              _genderCtrl.text.isEmpty ? 'Select gender' : _genderCtrl.text,
+                              style: TextStyle(
+                                color: _genderCtrl.text.isEmpty ? kTextGrey : kTextDark,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                          Icon(Icons.keyboard_arrow_down_rounded, color: context.appTextGrey),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 16),
+
+                  _label('Date of Birth'),
+                  SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: _selectDate,
+                    child: Container(
+                      height: 52,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: kLightGreen, width: 1.2),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.cake_outlined, color: context.appTextGrey, size: 20),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              _birthDateCtrl.text.isEmpty ? 'Select date of birth' : _birthDateCtrl.text,
+                              style: TextStyle(
+                                color: _birthDateCtrl.text.isEmpty ? kTextGrey : kTextDark,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                          Icon(Icons.calendar_today_outlined, color: context.appTextGrey, size: 18),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 28),
+
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: ElevatedButton(
+                      onPressed: _saving ? null : _save,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kDarkGreen, foregroundColor: Colors.white, elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                      ),
+                      child: _saving
+                          ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                          : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              Icon(Icons.check_rounded, size: 20),
+                              SizedBox(width: 8),
+                              Text('Save Changes', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                            ]),
+                    ),
+                  ),
+                  SizedBox(height: 20),
+                ],
               ),
             ),
           ),
@@ -264,171 +331,113 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  Widget _buildCountryField() {
+  Widget _label(String text) => Text(text, style: TextStyle(fontWeight: FontWeight.w700, color: context.appTextDark, fontSize: 14));
+
+  Widget _field(TextEditingController ctrl, String hint, {IconData? icon}) {
+    return TextField(
+      controller: ctrl,
+      style: TextStyle(fontSize: 14, color: context.appTextDark),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: TextStyle(color: context.appTextGrey, fontSize: 14),
+        prefixIcon: icon != null ? Icon(icon, color: context.appTextGrey, size: 20) : null,
+        filled: true, fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kLightGreen, width: 1.2)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: kMedGreen, width: 1.5)),
+      ),
+    );
+  }
+
+  Widget _phoneField() {
     return Container(
-      height: 50,
-      margin: const EdgeInsets.only(bottom: 16),
+      height: 52,
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(
-          color: const Color(0xFFD6D6D6),
-          width: 1,
-        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kLightGreen, width: 1.2),
+      ),
+      child: Row(
+        children: [
+          CountryCodePicker(
+            onChanged: (c) => setState(() { _phoneCode = c.dialCode ?? '+20'; _countryCode = c.code ?? 'EG'; }),
+            initialSelection: _countryCode,
+            favorite: const ['+20', 'EG'],
+            showFlag: true,
+            showDropDownButton: true,
+            padding: EdgeInsets.zero,
+            textStyle: TextStyle(color: kDarkGreen, fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          Container(width: 1, height: 24, color: kLightGreen),
+          Expanded(
+            child: TextField(
+              controller: _phoneCtrl,
+              keyboardType: TextInputType.phone,
+              style: TextStyle(fontSize: 14, color: context.appTextDark),
+              decoration: InputDecoration(
+                hintText: 'Phone number',
+                hintStyle: TextStyle(color: context.appTextGrey, fontSize: 14),
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(horizontal: 14),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _countryField() {
+    return Container(
+      height: 52,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kLightGreen, width: 1.2),
       ),
       child: CountryCodePicker(
-        onChanged: (country) {
-          setState(() {
-            selectedPhoneCode = country.dialCode ?? '+20';
-            selectedCountryCode = country.code ?? 'EG';
-            selectedCountryName = country.name ?? 'Egypt';
-          });
-        },
-        initialSelection: selectedCountryCode,
+        onChanged: (c) => setState(() { _countryCode = c.code ?? 'EG'; _countryName = c.name ?? 'Egypt'; }),
+        initialSelection: _countryCode,
         favorite: const ['+20', 'EG'],
         showCountryOnly: true,
         showOnlyCountryWhenClosed: true,
         showFlag: true,
         showDropDownButton: true,
         alignLeft: true,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        textStyle: const TextStyle(
-          color: Color(0xFF777777),
-          fontSize: 13,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        textStyle: TextStyle(color: context.appTextDark, fontSize: 14),
       ),
     );
   }
+}
+
+class _GenderTile extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+  const _GenderTile({required this.label, required this.icon, required this.selected, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5EEDB),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 12),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new,
-                      color: Color(0xFF97B647),
-                    ),
-                  ),
-                  const Expanded(
-                    child: Center(
-                      child: Text(
-                        'Fill your profile',
-                        style: TextStyle(
-                          color: Colors.black,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: _openNotifications,
-                    icon: const Icon(
-                      Icons.notifications_none,
-                      color: Color(0xFF97B647),
-                      size: 25,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Stack(
-                alignment: Alignment.bottomRight,
-                children: [
-                  CircleAvatar(
-                    radius: 56,
-                    backgroundColor: Colors.white,
-                    backgroundImage: selectedImagePath != null
-                        ? FileImage(File(selectedImagePath!))
-                        : null,
-                    child: selectedImagePath == null
-                        ? const Icon(
-                            Icons.person,
-                            size: 55,
-                            color: Color(0xFF97B647),
-                          )
-                        : null,
-                  ),
-                  GestureDetector(
-                    onTap: _pickProfileImage,
-                    child: Container(
-                      width: 26,
-                      height: 26,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF97B647),
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: Colors.white, width: 1.5),
-                      ),
-                      child: const Icon(
-                        Icons.edit,
-                        color: Colors.white,
-                        size: 16,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 34),
-              _buildInputField(
-                hintText: 'Full name',
-                controller: fullNameController,
-              ),
-              _buildInputField(
-                hintText: 'Username',
-                controller: usernameController,
-              ),
-              _buildPhoneField(),
-              _buildCountryField(),
-              _buildInputField(
-                hintText: 'Gender',
-                controller: genderController,
-                readOnly: true,
-                onTap: _selectGender,
-                suffixIcon: const Icon(
-                  Icons.keyboard_arrow_down,
-                  color: Color(0xFFC9C9C9),
-                ),
-              ),
-              _buildInputField(
-                hintText: 'Date of Birth',
-                controller: birthDateController,
-                readOnly: true,
-                onTap: _selectDate,
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: _saveProfile,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF97B647),
-                    elevation: 8,
-                    shadowColor: Colors.black26,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26),
-                    ),
-                  ),
-                  child: const Text(
-                    'Done',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: selected ? kLightGreen : kBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: selected ? kMedGreen : Colors.grey.shade200),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: selected ? kDarkGreen : kTextGrey, size: 22),
+            SizedBox(width: 12),
+            Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: selected ? kDarkGreen : kTextDark, fontSize: 15)),
+            Spacer(),
+            if (selected) Icon(Icons.check_circle_rounded, color: kDarkGreen, size: 20),
+          ],
         ),
       ),
     );

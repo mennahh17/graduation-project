@@ -4,200 +4,293 @@ import 'package:grad_project/features/auth/presentation/screens/sign_in_screen.d
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
-
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class _OnboardingScreenState extends State<OnboardingScreen>
+    with TickerProviderStateMixin {
   final PageController _pageController = PageController();
-  int currentPage = 0;
+  int _currentPage = 0;
 
-  final List<Map<String, String>> onboardingData = [
-    {
-      'image': '🌱',
-      'title': 'Welcome to Greenify',
-      'description': 'Your smart companion for keeping plants healthy and disease-free.',
-    },
-    {
-      'image': '🤖',
-      'title': 'Science-Based Solutions',
-      'description': 'We provide trusted, science-based solutions to help your plants grow strong and healthy.',
-    },
-    {
-      'image': '📷',
-      'title': 'AI Plant Detection',
-      'description': 'Our advanced Artificial Intelligence analyzes the image and instantly detects plant diseases with high accuracy.',
-    },
+  late AnimationController _btnCtrl;
+  late Animation<double> _btnScale;
+
+  static const _slides = [
+    _Slide(
+      emoji: '🌿',
+      title: 'Welcome to PlantX',
+      subtitle: 'Your smart AI-powered plant care companion',
+      description: 'Detect diseases, track growth, and care for your plants like never before.',
+      color1: Color(0xFF2D6A4F),
+      color2: Color(0xFF52B788),
+    ),
+    _Slide(
+      emoji: '🔬',
+      title: 'AI Disease Detection',
+      subtitle: 'Instant & accurate diagnosis',
+      description: 'Take a photo of any leaf and our AI will instantly identify diseases and recommend treatments.',
+      color1: Color(0xFF1A5276),
+      color2: Color(0xFF3A9EDD),
+    ),
+    _Slide(
+      emoji: '💧',
+      title: 'Smart Watering',
+      subtitle: 'Never forget to water again',
+      description: 'Set watering schedules, get reminders, and track the health of every plant in your garden.',
+      color1: Color(0xFF1E8449),
+      color2: Color(0xFF58D68D),
+    ),
+    _Slide(
+      emoji: '🌱',
+      title: 'Grow Together',
+      subtitle: 'Join the plant community',
+      description: 'Share tips, exchange seeds, and connect with fellow plant lovers around the world.',
+      color1: Color(0xFF6C3483),
+      color2: Color(0xFFAF7AC5),
+    ),
   ];
 
-  Future<void> finishOnboarding() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('seen_onboarding', true);
-
-    if (!mounted) return;
-
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const SignInScreen(),
-      ),
-    );
-  }
-
-  void nextPage() {
-    if (currentPage < onboardingData.length - 1) {
-      _pageController.nextPage(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
-    } else {
-      finishOnboarding();
-    }
-  }
-
-  void skipOnboarding() {
-    finishOnboarding();
-  }
-
-  Widget buildDot(int index) {
-    bool isActive = currentPage == index;
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
-      margin: const EdgeInsets.symmetric(horizontal: 4),
-      width: isActive ? 24 : 10,
-      height: 10,
-      decoration: BoxDecoration(
-        color: const Color(0xFF97B647),
-        borderRadius: BorderRadius.circular(20),
-      ),
-    );
+  @override
+  void initState() {
+    super.initState();
+    _btnCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 200));
+    _btnScale = Tween<double>(begin: 1.0, end: 0.94).animate(
+        CurvedAnimation(parent: _btnCtrl, curve: Curves.easeInOut));
   }
 
   @override
   void dispose() {
     _pageController.dispose();
+    _btnCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _finish() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('seen_onboarding', true);
+    if (!mounted) return;
+    Navigator.pushReplacement(context,
+        PageRouteBuilder(
+          pageBuilder: (_, a, __) => const SignInScreen(),
+          transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
+          transitionDuration: const Duration(milliseconds: 500),
+        ));
+  }
+
+  void _next() {
+    if (_currentPage < _slides.length - 1) {
+      _pageController.nextPage(
+          duration: const Duration(milliseconds: 400), curve: Curves.easeInOut);
+    } else {
+      _finish();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final slide = _slides[_currentPage];
     return Scaffold(
-      backgroundColor: const Color(0xFFF5EEDB),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Align(
-              alignment: Alignment.topRight,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 12, right: 20),
-                child: TextButton(
-                  onPressed: skipOnboarding,
-                  child: const Text(
-                    'Skip',
-                    style: TextStyle(
-                      color: Color(0xFF88A63C),
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+      body: AnimatedContainer(
+        duration: const Duration(milliseconds: 400),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [slide.color1, slide.color2],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // ── Skip button ────────────────────────────────────────────
+              if (_currentPage < _slides.length - 1)
+                Align(
+                  alignment: Alignment.topRight,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: GestureDetector(
+                      onTap: _finish,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text('Skip', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                      ),
                     ),
                   ),
+                )
+              else
+                SizedBox(height: 56),
+
+              // ── PageView ───────────────────────────────────────────────
+              Expanded(
+                child: PageView.builder(
+                  controller: _pageController,
+                  onPageChanged: (i) => setState(() => _currentPage = i),
+                  itemCount: _slides.length,
+                  itemBuilder: (_, i) => _SlidePage(slide: _slides[i]),
                 ),
               ),
-            ),
-            Expanded(
-              child: PageView.builder(
-                controller: _pageController,
-                itemCount: onboardingData.length,
-                onPageChanged: (index) {
-                  setState(() {
-                    currentPage = index;
-                  });
-                },
-                itemBuilder: (context, index) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 250,
-                          height: 250,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.35),
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                          child: Center(
-                            child: Text(
-                              onboardingData[index]['image']!,
-                              style: const TextStyle(fontSize: 100),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 35),
-                        Text(
-                          onboardingData[index]['title']!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF88A63C),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        Text(
-                          onboardingData[index]['description']!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            height: 1.5,
-                            color: Color(0xFF6F8F2C),
-                          ),
-                        ),
-                      ],
+
+              // ── Dots ───────────────────────────────────────────────────
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(_slides.length, (i) {
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    width: i == _currentPage ? 28 : 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: i == _currentPage
+                          ? Colors.white
+                          : Colors.white.withOpacity(0.4),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   );
-                },
+                }),
               ),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(
-                onboardingData.length,
-                (index) => buildDot(index),
-              ),
-            ),
-            const SizedBox(height: 30),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton(
-                  onPressed: nextPage,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF97B647),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                  ),
-                  child: Text(
-                    currentPage == onboardingData.length - 1
-                        ? 'Get Started'
-                        : 'Next',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
+
+              SizedBox(height: 32),
+
+              // ── Next/Get Started button ────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: GestureDetector(
+                  onTapDown: (_) => _btnCtrl.forward(),
+                  onTapUp: (_) { _btnCtrl.reverse(); _next(); },
+                  onTapCancel: () => _btnCtrl.reverse(),
+                  child: ScaleTransition(
+                    scale: _btnScale,
+                    child: Container(
+                      width: double.infinity,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.15),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            _currentPage == _slides.length - 1 ? 'Get Started' : 'Next',
+                            style: TextStyle(
+                              color: slide.color1,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          SizedBox(width: 8),
+                          Icon(
+                            _currentPage == _slides.length - 1
+                                ? Icons.rocket_launch_rounded
+                                : Icons.arrow_forward_rounded,
+                            color: slide.color1,
+                            size: 20,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 30),
-          ],
+
+              SizedBox(height: 40),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _Slide {
+  final String emoji;
+  final String title;
+  final String subtitle;
+  final String description;
+  final Color color1;
+  final Color color2;
+  const _Slide({
+    required this.emoji,
+    required this.title,
+    required this.subtitle,
+    required this.description,
+    required this.color1,
+    required this.color2,
+  });
+}
+
+class _SlidePage extends StatelessWidget {
+  final _Slide slide;
+  const _SlidePage({required this.slide});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          // ── Illustration ────────────────────────────────────────────
+          Container(
+            width: 200,
+            height: 200,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withOpacity(0.15),
+            ),
+            child: Center(
+              child: Container(
+                width: 160,
+                height: 160,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withOpacity(0.2),
+                ),
+                child: Center(
+                  child: Text(slide.emoji, style: TextStyle(fontSize: 80)),
+                ),
+              ),
+            ),
+          ),
+
+          SizedBox(height: 40),
+
+          // ── Title ────────────────────────────────────────────────────
+          Text(slide.title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold, height: 1.2)),
+
+          SizedBox(height: 12),
+
+          Text(slide.subtitle,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: Colors.white.withOpacity(0.85),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600)),
+
+          SizedBox(height: 16),
+
+          Text(slide.description,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: Colors.white.withOpacity(0.75),
+                  fontSize: 14,
+                  height: 1.6)),
+        ],
       ),
     );
   }
