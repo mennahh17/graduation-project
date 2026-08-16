@@ -2,7 +2,7 @@
 # grad_project
 
 A new Flutter project.
-
+figma : https://www.figma.com/design/NQBnCmrJFoP1NDKxhtEdfq/graduation-project?node-id=0-1&t=zWCA1YMdJhl6l1qx-1
 ## Getting Started
 
 This project is a starting point for a Flutter application.
