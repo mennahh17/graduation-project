@@ -6,7 +6,7 @@ import '../models/weather_model.dart';
 import '../models/forecast_model.dart';
 
 class WeatherService {
-  static const String _apiKey = "9701d272f415e9286c2dfc9e80f357fc";
+  static const String _apiKey = String.fromEnvironment('OPENWEATHER_API_KEY');
 
   /// Get city name from GPS coordinates
   Future<String> getCityFromLocation() async {

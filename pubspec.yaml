@@ -1,5 +1,5 @@
 name: grad_project
-description: "A new Flutter project."
+description: "PlantX: plant care and on-device leaf disease diagnosis."
 publish_to: 'none'
 
 version: 1.0.0+1
